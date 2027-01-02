@@ -11,6 +11,7 @@ import (
 
 	"github.com/coollabsio/jean/internal/chat/backend"
 	"github.com/coollabsio/jean/internal/chat/model"
+	"github.com/coollabsio/jean/internal/chat/queue"
 	"github.com/coollabsio/jean/internal/chat/registry"
 	"github.com/coollabsio/jean/internal/chat/store"
 	"github.com/coollabsio/jean/internal/core"
@@ -283,50 +284,66 @@ func RenameSession(rt *core.Runtime, worktreeID, sessionID, newName string) erro
 	return nil
 }
 
+// CloseSessionArgs are close_session's arguments.
+type CloseSessionArgs struct {
+	WorktreeID   string `json:"worktreeId"`
+	WorktreePath string `json:"worktreePath"`
+	SessionID    string `json:"sessionId"`
+	// SubSessionIDs are sub-sessions in the same worktree to close too.
+	SubSessionIDs []string `json:"subSessionIds"`
+	// StopSubSessions stops the listed ones that work or wait for the user.
+	// Without it they stay open.
+	StopSubSessions bool `json:"stopSubSessions"`
+}
+
 // CloseSession soft-deletes a session: it disappears from the UI and its
 // history waits on disk (archived_at holds the deletion time) for the
 // retention purge. A session without messages is removed at once. The next
 // live tab (left, then right) becomes active; when none is left, a new
 // session is created. Returns the new active session id.
-func CloseSession(ctx context.Context, rt *core.Runtime, worktreeID, worktreePath, sessionID string) (*string, error) {
-	if !validSessionID(sessionID) {
-		return nil, errSessionNotFound(sessionID)
+//
+// SubSessionIDs close in the same index write and with one invalidation, so
+// no client lists them without their lead. One that is already gone is
+// skipped.
+func CloseSession(ctx context.Context, rt *core.Runtime, a CloseSessionArgs) (*string, error) {
+	worktreeID, sessionID := a.WorktreeID, a.SessionID
+	for _, id := range append([]string{sessionID}, a.SubSessionIDs...) {
+		if !validSessionID(id) {
+			return nil, errSessionNotFound(id)
+		}
 	}
 	// Only a running process is cancelled: an idle session gets no
 	// chat:cancelled event.
 	_, _ = registry.CancelProcessIfRunning(rt, sessionID, worktreeID)
-
-	hasMessages, _ := store.HasSessionMessages(rt, sessionID)
-	removeOutright := !hasMessages
+	if a.StopSubSessions {
+		queue.StopClosing(rt, worktreeID, a.SubSessionIDs)
+	}
 
 	var newActive *string
+	var removed []string
 	err := store.WithSessionsMut(rt, worktreeID, func(sessions *model.WorktreeSessions) error {
-		index := slices.IndexFunc(sessions.Sessions, func(s model.Session) bool { return s.ID == sessionID })
-		if index < 0 {
+		lead := sessions.FindSession(sessionID)
+		if lead == nil {
 			return errSessionNotFound(sessionID)
 		}
-		session := &sessions.Sessions[index]
-		if session.ArchivedAt != nil {
+		if lead.ArchivedAt != nil {
 			return errors.New("Session is already deleted")
 		}
-		if at, ok := session.ActivityAt(); ok && (sessions.DeletedSessionActivityAt == nil || at > *sessions.DeletedSessionActivityAt) {
-			sessions.DeletedSessionActivityAt = &at
+		// The lead goes last: its neighbor is then never a closing sub-session.
+		for _, id := range a.SubSessionIDs {
+			sub := sessions.FindSession(id)
+			if id == sessionID || sub == nil || sub.ArchivedAt != nil {
+				continue
+			}
+			if !a.StopSubSessions && (sub.WaitingForInput || registry.IsSessionActivelyManaged(id)) {
+				continue
+			}
+			if closeSessionIn(rt, sessions, id) {
+				removed = append(removed, id)
+			}
 		}
-		if removeOutright {
-			sessions.Sessions = slices.Delete(sessions.Sessions, index, index+1)
-		} else {
-			now := core.NowSecs()
-			session.ArchivedAt = &now
-		}
-
-		if sessions.ActiveSessionID != nil && *sessions.ActiveSessionID == sessionID {
-			sessions.ActiveSessionID = neighborLiveSessionID(sessions.Sessions, index)
-		}
-		first := slices.IndexFunc(sessions.Sessions, func(s model.Session) bool { return s.ArchivedAt == nil })
-		if first < 0 {
-			sessions.ActiveSessionID = nil
-		} else if sessions.ActiveSessionID == nil {
-			sessions.ActiveSessionID = &sessions.Sessions[first].ID
+		if closeSessionIn(rt, sessions, sessionID) {
+			removed = append(removed, sessionID)
 		}
 		newActive = clonePtr(sessions.ActiveSessionID)
 		return nil
@@ -335,11 +352,11 @@ func CloseSession(ctx context.Context, rt *core.Runtime, worktreeID, worktreePat
 		return nil, err
 	}
 
-	if removeOutright {
-		purgeSessionFiles(rt, sessionID)
+	for _, id := range removed {
+		purgeSessionFiles(rt, id)
 	}
 	if newActive == nil {
-		session, err := CreateSession(ctx, rt, CreateSessionArgs{WorktreeID: worktreeID, WorktreePath: worktreePath})
+		session, err := CreateSession(ctx, rt, CreateSessionArgs{WorktreeID: worktreeID, WorktreePath: a.WorktreePath})
 		if err != nil {
 			return nil, err
 		}
@@ -349,17 +366,46 @@ func CloseSession(ctx context.Context, rt *core.Runtime, worktreeID, worktreePat
 	return newActive, nil
 }
 
+// closeSessionIn closes one listed session and moves the active tab off it.
+// It reports whether the session was removed outright, so its files can go.
+func closeSessionIn(rt *core.Runtime, sessions *model.WorktreeSessions, sessionID string) (removed bool) {
+	index := slices.IndexFunc(sessions.Sessions, func(s model.Session) bool { return s.ID == sessionID })
+	session := &sessions.Sessions[index]
+	if at, ok := session.ActivityAt(); ok && (sessions.DeletedSessionActivityAt == nil || at > *sessions.DeletedSessionActivityAt) {
+		sessions.DeletedSessionActivityAt = &at
+	}
+	hasMessages, _ := store.HasSessionMessages(rt, sessionID)
+	if hasMessages {
+		now := core.NowSecs()
+		session.ArchivedAt = &now
+	} else {
+		sessions.Sessions = slices.Delete(sessions.Sessions, index, index+1)
+	}
+
+	if sessions.ActiveSessionID != nil && *sessions.ActiveSessionID == sessionID {
+		sessions.ActiveSessionID = neighborLiveSessionID(sessions.Sessions, index)
+	}
+	first := slices.IndexFunc(sessions.Sessions, func(s model.Session) bool { return s.ArchivedAt == nil })
+	if first < 0 {
+		sessions.ActiveSessionID = nil
+	} else if sessions.ActiveSessionID == nil {
+		id := sessions.Sessions[first].ID
+		sessions.ActiveSessionID = &id
+	}
+	return !hasMessages
+}
+
 // neighborLiveSessionID finds the closest session that is not deleted after
 // the one at removed was taken out: left first, then right.
 func neighborLiveSessionID(sessions []model.Session, removed int) *string {
 	for i := min(removed, len(sessions)) - 1; i >= 0; i-- {
 		if sessions[i].ArchivedAt == nil {
-			return &sessions[i].ID
+			return clonePtr(&sessions[i].ID)
 		}
 	}
 	for i := removed; i < len(sessions); i++ {
 		if sessions[i].ArchivedAt == nil {
-			return &sessions[i].ID
+			return clonePtr(&sessions[i].ID)
 		}
 	}
 	return nil

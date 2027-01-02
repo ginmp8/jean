@@ -1401,10 +1401,16 @@ export function useCloseSession() {
       worktreeId,
       worktreePath,
       sessionId,
+      subSessionIds,
+      stopSubSessions,
     }: {
       worktreeId: string
       worktreePath: string
       sessionId: string
+      /** Close these sub-sessions in the same step. */
+      subSessionIds?: string[]
+      /** Stop those that work or wait. Without it they stay open. */
+      stopSubSessions?: boolean
     }): Promise<string | null> => {
       if (!isTauri()) {
         throw new Error('No backend connection')
@@ -1415,12 +1421,15 @@ export function useCloseSession() {
         worktreeId,
         worktreePath,
         sessionId,
+        ...(subSessionIds?.length ? { subSessionIds, stopSubSessions } : {}),
       })
       logger.info('Session closed', { newActiveId })
       return newActiveId
     },
     // Remove the tab at once; the backend round trip and refetch come later.
-    onMutate: async ({ worktreeId, sessionId }) => {
+    // Sub-sessions go with it: without their lead they would become tabs.
+    onMutate: async ({ worktreeId, sessionId, subSessionIds = [] }) => {
+      const closing = new Set([sessionId, ...subSessionIds])
       const queryKey = chatQueryKeys.sessions(worktreeId)
       await queryClient.cancelQueries({ queryKey })
       const previous = queryClient.getQueriesData<WorktreeSessions>({
@@ -1428,33 +1437,34 @@ export function useCloseSession() {
       })
       queryClient.setQueriesData<WorktreeSessions>({ queryKey }, old =>
         old?.sessions
-          ? { ...old, sessions: old.sessions.filter(s => s.id !== sessionId) }
+          ? { ...old, sessions: old.sessions.filter(s => !closing.has(s.id)) }
           : old
       )
       return { previous }
     },
-    onSuccess: (newActiveId, { worktreeId, sessionId }) => {
+    onSuccess: (newActiveId, { worktreeId, sessionId, subSessionIds = [] }) => {
+      const closed = [...subSessionIds, sessionId]
       queryClient.invalidateQueries({
         queryKey: chatQueryKeys.sessions(worktreeId),
       })
-      // Remove the closed session from cache
-      queryClient.removeQueries({
-        queryKey: chatQueryKeys.session(sessionId),
-      })
-
-      // Drop from the finished-session bell (reads from ['all-sessions']).
-      removeSessionFromAllSessionsCache(queryClient, sessionId)
+      for (const id of closed) {
+        queryClient.removeQueries({ queryKey: chatQueryKeys.session(id) })
+        // Drop from the finished-session bell (reads from ['all-sessions']).
+        removeSessionFromAllSessionsCache(queryClient, id)
+      }
       queryClient.invalidateQueries({
         queryKey: chatQueryKeys.unreadSessionCount(),
       })
       queryClient.invalidateQueries({ queryKey: ['all-sessions'] })
 
       // Clear all session-scoped state
-      useChatStore
-        .getState()
-        .clearSessionState(sessionId, { removeReferences: true })
-      clearSessionScrollState(sessionId)
-      cleanupSessionTerminalForRemovedSession(worktreeId, sessionId)
+      for (const id of closed) {
+        useChatStore
+          .getState()
+          .clearSessionState(id, { removeReferences: true })
+        clearSessionScrollState(id)
+        cleanupSessionTerminalForRemovedSession(worktreeId, id)
+      }
 
       // Switch to the new active session, unless the caller already picked a
       // neighbor (SessionChatModal selects one from the visual tab order).
@@ -1493,7 +1503,7 @@ export function useCloseSession() {
 
 /**
  * Hook to restore a session that `close_session` soft-deleted.
- * The restored session becomes the active tab.
+ * The restored session becomes the active tab, unless `keepActive` is set.
  */
 export function useRestoreSession() {
   const queryClient = useQueryClient()
@@ -1503,19 +1513,28 @@ export function useRestoreSession() {
       worktreeId,
       worktreePath,
       sessionId,
+      keepActive,
     }: {
       worktreeId: string
       worktreePath: string
       sessionId: string
+      keepActive?: boolean
     }): Promise<void> => {
-      await invoke('restore_session', { worktreeId, worktreePath, sessionId })
+      await invoke('restore_session', {
+        worktreeId,
+        worktreePath,
+        sessionId,
+        ...(keepActive ? { keepActive } : {}),
+      })
     },
-    onSuccess: (_result, { worktreeId, sessionId }) => {
+    onSuccess: (_result, { worktreeId, sessionId, keepActive }) => {
       queryClient.invalidateQueries({
         queryKey: chatQueryKeys.sessions(worktreeId),
       })
       queryClient.invalidateQueries({ queryKey: ['all-sessions'] })
-      useChatStore.getState().setActiveSession(worktreeId, sessionId)
+      if (!keepActive) {
+        useChatStore.getState().setActiveSession(worktreeId, sessionId)
+      }
     },
     onError: error => {
       if (isWsDisconnectError(error)) return
@@ -1527,14 +1546,8 @@ export function useRestoreSession() {
 }
 
 /**
- * Close sessions of one worktree one after another, stopping at the first
- * failure (`useCloseSession` reports it). Used to close a lead session with
- * its finished sub-sessions.
- */
-/**
- * Close a lead session, then the sub-sessions the user chose with it. The
- * sub-sessions were picked when the dialog opened; one that started working
- * since then is kept, so a running or waiting session is never closed.
+ * Close a lead session and the sub-sessions the user chose with it in one
+ * step. Those that still run or wait for the user stop first.
  */
 export function useCloseSessions() {
   const { mutateAsync } = useCloseSession()
@@ -1550,23 +1563,11 @@ export function useCloseSessions() {
           worktreeId,
           worktreePath,
           sessionId: leadSessionId,
+          subSessionIds,
+          stopSubSessions: true,
         })
       } catch {
-        return
-      }
-      for (const sessionId of subSessionIds) {
-        const chat = useChatStore.getState()
-        if (
-          chat.sendingSessionIds[sessionId] ||
-          chat.waitingForInputSessionIds[sessionId]
-        ) {
-          continue
-        }
-        try {
-          await mutateAsync({ worktreeId, worktreePath, sessionId })
-        } catch {
-          return
-        }
+        // useCloseSession shows the error.
       }
     },
     [mutateAsync]

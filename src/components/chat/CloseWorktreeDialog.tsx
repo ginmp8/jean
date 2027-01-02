@@ -27,8 +27,10 @@ interface CloseWorktreeDialogProps {
   mode?: CloseConfirmMode
   /** Worktree to delete. When it has uncommitted changes, a second step asks again. */
   worktree?: Worktree
-  /** Finished sub-sessions of the session to delete, offered to delete too. */
-  finishedSubSessionCount?: number
+  /** Sub-sessions of the session to delete, offered to delete too. */
+  subSessionCount?: number
+  /** How many of them still run or wait for the user. */
+  busySubSessionCount?: number
 }
 
 export function CloseWorktreeDialog({
@@ -38,7 +40,8 @@ export function CloseWorktreeDialog({
   branchName,
   mode = 'worktree',
   worktree,
-  finishedSubSessionCount = 0,
+  subSessionCount = 0,
+  busySubSessionCount = 0,
 }: CloseWorktreeDialogProps) {
   if (!open) return null
 
@@ -50,7 +53,8 @@ export function CloseWorktreeDialog({
       branchName={branchName}
       mode={mode}
       worktree={worktree}
-      finishedSubSessionCount={finishedSubSessionCount}
+      subSessionCount={subSessionCount}
+      busySubSessionCount={busySubSessionCount}
     />
   )
 }
@@ -62,14 +66,15 @@ function CloseWorktreeDialogContent({
   branchName,
   mode = 'worktree',
   worktree,
-  finishedSubSessionCount = 0,
+  subSessionCount = 0,
+  busySubSessionCount = 0,
 }: CloseWorktreeDialogProps) {
   const uncommitted = useWorktreeUncommittedChanges(
     mode === 'worktree' ? worktree : undefined
   )
   const [showUncommittedStep, setShowUncommittedStep] = useState(false)
   const isSession = mode === 'session'
-  const offersSubSessions = isSession && finishedSubSessionCount > 0
+  const offersSubSessions = isSession && subSessionCount > 0
   const [closeSubSessions, setCloseSubSessions] = useState(true)
   const title = isSession ? 'Delete session?' : 'Delete worktree?'
   const description = isSession
@@ -123,7 +128,9 @@ function CloseWorktreeDialogContent({
               checked={closeSubSessions}
               onCheckedChange={checked => setCloseSubSessions(checked === true)}
             />
-            {`Also close ${finishedSubSessionCount} finished sub-session${finishedSubSessionCount === 1 ? '' : 's'}`}
+            {`Also close ${subSessionCount} sub-session${subSessionCount === 1 ? '' : 's'}`}
+            {busySubSessionCount > 0 &&
+              ` and stop ${busySubSessionCount} still running or waiting`}
           </label>
         )}
         <AlertDialogFooter>

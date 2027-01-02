@@ -956,7 +956,7 @@ func TestSessionScreenshotsSurviveSourceCleanup(t *testing.T) {
 		}
 	}
 	shot := strings.Split(replies[0], "\n")[2]
-	if _, err := sessions.CloseSession(context.Background(), h.rt, "wt-1", h.wtPath, session.ID); err != nil {
+	if _, err := sessions.CloseSession(context.Background(), h.rt, sessions.CloseSessionArgs{WorktreeID: "wt-1", WorktreePath: h.wtPath, SessionID: session.ID}); err != nil {
 		t.Fatal(err)
 	}
 	if err := sessions.RestoreSession(h.rt, "wt-1", session.ID, false); err != nil {

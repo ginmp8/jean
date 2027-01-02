@@ -4,7 +4,7 @@ import { useChatStore } from '@/store/chat-store'
 import { toastActionLabel } from '@/lib/toast-action-label'
 import { queryClient } from '@/lib/query-client'
 import { chatQueryKeys } from '@/services/chat'
-import { idleSubSessionIds } from '@/components/projects/recent-session-status'
+import { closingSubSessionsNow } from '@/components/projects/recent-session-status'
 import type { Session, WorktreeSessions } from '@/types/chat'
 
 export interface CloseSessionTarget {
@@ -18,14 +18,21 @@ export interface CloseSessionTarget {
  * own errors. The callbacks of `mutate` do not run after the caller unmounts.
  */
 export interface CloseSessionActions {
-  close: (target: CloseSessionTarget) => Promise<unknown>
-  restore: (target: CloseSessionTarget) => Promise<unknown>
+  close: (
+    target: CloseSessionTarget & {
+      subSessionIds?: string[]
+      stopSubSessions?: boolean
+    }
+  ) => Promise<unknown>
+  restore: (
+    target: CloseSessionTarget & { keepActive?: boolean }
+  ) => Promise<unknown>
 }
 
 /** Keep the toast up long enough to tap its action on mobile. */
 export const CLOSE_SESSION_TOAST_DURATION_MS = 10_000
 
-/** A running session or one that waits for an answer must stay open. */
+/** Keep the lead open while it runs or waits for an answer. */
 export function isSessionBusyForClose(sessionId: string): boolean {
   const { sendingSessionIds, waitingForInputSessionIds } =
     useChatStore.getState()
@@ -59,9 +66,8 @@ function completeTarget(
 }
 
 /**
- * Close the session after its idle sub-sessions in the same worktree, then
- * show a toast that offers Undo. The session closes last, so a sub-session
- * never becomes the active one in between.
+ * Both close actions stop busy sub-sessions without a dialog.
+ * Undo restores the sessions without restarting their work.
  */
 export async function closeSessionWithUndo(
   target: CloseSessionTarget,
@@ -71,47 +77,57 @@ export async function closeSessionWithUndo(
     toast.error('Session is busy. It stays open.')
     return
   }
-  const subSessionIds = idleSubSessionIds(
+  const { ids: subSessionIds, busyCount } = closingSubSessionsNow(
     target.sessionId,
     cachedSessions(target.worktreeId)
-  ).reverse()
-  const closed: CloseSessionTarget[] = []
+  )
   try {
-    for (const sessionId of [...subSessionIds, target.sessionId]) {
-      // It can start work while the sessions before it close.
-      if (sessionId !== target.sessionId && isSessionBusyForClose(sessionId)) {
-        continue
-      }
-      const next = { ...target, sessionId }
-      await actions.close(next)
-      closed.push(next)
-    }
+    await actions.close({
+      ...target,
+      subSessionIds,
+      ...(subSessionIds.length > 0 && { stopSubSessions: true }),
+    })
   } catch {
     return
   }
 
-  const subCount = closed.length - 1
+  const subCount = subSessionIds.length
   const message =
     subCount === 0
       ? 'Session closed'
       : `Session and ${subCount} ${subCount === 1 ? 'sub-session' : 'sub-sessions'} closed`
   toast.success(message, {
+    ...(busyCount > 0 && {
+      description: 'Undo restores sessions. Stopped work stays stopped.',
+    }),
     duration: CLOSE_SESSION_TOAST_DURATION_MS,
     action: {
       label: toastActionLabel('Undo'),
-      onClick: () => void restoreSessions(closed, actions),
+      onClick: () => void restoreSessions(target, subSessionIds, actions),
     },
   })
 }
 
-/** Restores in order. The last one, the lead, becomes the active session. */
+/**
+ * Restores the lead first: a sub-session without its lead shows as a tab. The
+ * lead stays the active session.
+ */
 async function restoreSessions(
-  targets: CloseSessionTarget[],
+  target: CloseSessionTarget,
+  subSessionIds: string[],
   actions: CloseSessionActions
 ): Promise<void> {
-  for (const target of targets) {
+  const targets = [
+    target,
+    ...subSessionIds.map(sessionId => ({
+      ...target,
+      sessionId,
+      keepActive: true,
+    })),
+  ]
+  for (const next of targets) {
     try {
-      await actions.restore(target)
+      await actions.restore(next)
     } catch {
       // useRestoreSession shows the error. Restore the others.
     }

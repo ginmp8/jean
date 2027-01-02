@@ -288,6 +288,19 @@ describe('server command routing', () => {
     })
   })
 
+  it('strips every sub-session id of a remote close', () => {
+    expect(
+      resolveServerCommand({
+        worktreeId: 'remote:w',
+        sessionId: 'remote:lead',
+        subSessionIds: ['remote:a', 'remote:b'],
+      })
+    ).toEqual({
+      serverId: 'remote',
+      args: { worktreeId: 'w', sessionId: 'lead', subSessionIds: ['a', 'b'] },
+    })
+  })
+
   it('routes remote folder commands and strips the folder id', () => {
     expect(
       resolveServerCommand({ folderId: 'remote:folder', name: 'Renamed' })

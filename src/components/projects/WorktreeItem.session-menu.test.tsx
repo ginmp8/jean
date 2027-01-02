@@ -81,12 +81,12 @@ vi.mock('@/components/chat/CloseWorktreeDialog', () => ({
     open,
     mode,
     onConfirm,
-    finishedSubSessionCount,
+    subSessionCount,
   }: {
     open: boolean
     mode: string
     onConfirm: (options: { closeSubSessions: boolean }) => void
-    finishedSubSessionCount?: number
+    subSessionCount?: number
   }) =>
     open ? (
       <button
@@ -94,7 +94,7 @@ vi.mock('@/components/chat/CloseWorktreeDialog', () => ({
         onClick={() => onConfirm({ closeSubSessions: true })}
       >
         confirm {mode}
-        {finishedSubSessionCount ? ` with ${finishedSubSessionCount}` : ''}
+        {subSessionCount ? ` with ${subSessionCount}` : ''}
       </button>
     ) : null,
 }))
@@ -318,7 +318,7 @@ describe('WorktreeItem session context menu', () => {
       ).not.toBeInTheDocument()
     })
 
-    it('offers to close finished sub-sessions with their lead', async () => {
+    it('offers to close sub-sessions with their lead', async () => {
       const user = userEvent.setup()
       renderExpanded()
 

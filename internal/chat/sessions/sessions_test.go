@@ -110,6 +110,91 @@ func addRun(t *testing.T, rt *core.Runtime, sessionID string) {
 	}
 }
 
+func TestCloseSessionClosesSubSessionsInOneStep(t *testing.T) {
+	h := newHarness(t)
+	create := func() string {
+		var s model.Session
+		h.mustCall("create_session", wt(nil), &s)
+		return s.ID
+	}
+	lead, done, empty, running, waiting := create(), create(), create(), create(), create()
+	for _, id := range []string{lead, done, running, waiting} {
+		addRun(t, h.rt, id)
+	}
+	if err := store.WithExistingMetadataMut(h.rt, waiting, func(m *model.SessionMetadata) { m.WaitingForInput = true }); err != nil {
+		t.Fatal(err)
+	}
+	claim, ok := registry.TryAcquireSendClaim(running)
+	if !ok {
+		t.Fatal("no send claim")
+	}
+	defer claim.Release()
+	h.mustCall("set_active_session", wt(map[string]any{"sessionId": done}), nil)
+	h.takeEvents()
+
+	var active *string
+	h.mustCall("close_session", wt(map[string]any{
+		"sessionId": lead, "subSessionIds": []string{done, empty, running, waiting, "gone"},
+	}), &active)
+	if got := h.takeEvents(); len(got) != 1 || got[0].payload != `{"keys":["sessions"]}` {
+		t.Fatalf("close events = %v", got)
+	}
+
+	var sessions model.WorktreeSessions
+	h.mustCall("get_sessions", wt(nil), &sessions)
+	var open []string
+	for _, s := range sessions.Sessions {
+		open = append(open, s.ID)
+	}
+	if len(open) != 3 || !slices.Equal(open[1:], []string{running, waiting}) {
+		t.Fatalf("open = %v", open)
+	}
+	if active == nil || *active != open[0] || *sessions.ActiveSessionID != open[0] {
+		t.Fatalf("active = %v, want %s", active, open[0])
+	}
+	h.mustCall("restore_session", wt(map[string]any{"sessionId": done}), nil)
+	if err := h.call("restore_session", wt(map[string]any{"sessionId": empty}), nil); err == nil {
+		t.Fatal("an empty sub-session must be removed outright")
+	}
+}
+
+func TestCloseSessionStopsWorkingSubSessionsWhenAsked(t *testing.T) {
+	h := newHarness(t)
+	var lead, running, waiting model.Session
+	for _, s := range []*model.Session{&lead, &running, &waiting} {
+		h.mustCall("create_session", wt(nil), s)
+		addRun(t, h.rt, s.ID)
+	}
+	for _, id := range []string{running.ID, waiting.ID} {
+		if err := store.WithExistingMetadataMut(h.rt, id, func(m *model.SessionMetadata) {
+			m.DelegatedBy = &model.SessionDelegation{OriginSessionID: lead.ID, OriginWorktreeID: "wt-1", Hop: 1, Armed: true}
+			m.WaitingForInput = id == waiting.ID
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	flag := registry.NewCancelFlag(context.Background())
+	registry.RegisterCancelFlag(running.ID, flag)
+	defer registry.CleanupSessionRegistrations(running.ID)
+
+	h.mustCall("close_session", wt(map[string]any{
+		"sessionId": lead.ID, "subSessionIds": []string{running.ID, waiting.ID}, "stopSubSessions": true,
+	}), nil)
+
+	if !flag.Cancelled() {
+		t.Fatal("the working sub-session still runs")
+	}
+	for _, id := range []string{running.ID, waiting.ID} {
+		m, err := store.LoadMetadata(h.rt, id)
+		if err != nil || m == nil || m.ArchivedAt == nil {
+			t.Fatalf("%s is still open: %v", id, err)
+		}
+		if link := m.DelegatedBy; link.Armed || !link.Stopped || link.Outcome == nil || link.Outcome.ReportedAt == nil {
+			t.Fatalf("link of %s = %+v", id, link)
+		}
+	}
+}
+
 func TestSessionLifecycleThroughCommands(t *testing.T) {
 	h := newHarness(t)
 

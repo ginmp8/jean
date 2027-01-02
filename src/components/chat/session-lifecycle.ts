@@ -251,6 +251,27 @@ export function finishedSubSessionIds<T>(
   return result
 }
 
+export interface ClosingSubSessions {
+  /** Every open sub-session in the list, at any depth. */
+  ids: string[]
+  /** How many of them still run or wait for the user. */
+  busyCount: number
+}
+
+/** The sub-sessions the close dialog offers to close together with `leadId`. */
+export function closingSubSessions<T>(
+  leadId: string,
+  items: readonly T[],
+  sessionOf: (item: T) => SessionLink & { archived_at?: number | null },
+  isBusy: (item: T) => boolean
+): ClosingSubSessions {
+  const ids = finishedSubSessionIds(leadId, items, sessionOf, () => true)
+  const busyCount = items.filter(
+    item => ids.includes(sessionOf(item).id) && isBusy(item)
+  ).length
+  return { ids, busyCount }
+}
+
 /** Code Review first, then most recently updated, with running sessions last. */
 export function sortSessionCardsForTabs(
   cards: SessionCardData[]
@@ -376,7 +397,7 @@ export type SessionCloseDecision =
  * (and so a server) never closes. `onLastSession` is the surface policy for the last open session:
  * tabs close it (the backend then creates an empty one), Recent rows ask to
  * delete the worktree. Otherwise empty sessions close at once and the rest
- * confirm first. A lead with finished sub-sessions always confirms, so the
+ * confirm first. A lead with sub-sessions always confirms, so the
  * dialog can offer to close them too.
  */
 export function decideSessionClose({
@@ -385,7 +406,7 @@ export function decideSessionClose({
   inputDrafts,
   onLastSession,
   keepWorktree = false,
-  finishedSubSessionCount = 0,
+  subSessionCount = 0,
 }: {
   target: {
     id: string
@@ -396,7 +417,7 @@ export function decideSessionClose({
   inputDrafts: Record<string, string>
   onLastSession: 'close-session' | 'confirm-worktree'
   keepWorktree?: boolean
-  finishedSubSessionCount?: number
+  subSessionCount?: number
 }): SessionCloseDecision {
   if (target?.archived_at) return 'noop'
   const open = openSessions(sessions)
@@ -406,7 +427,7 @@ export function decideSessionClose({
   if (isLast && onLastSession === 'confirm-worktree' && !keepWorktree) {
     return 'confirm-worktree'
   }
-  return isSessionEmpty(target, inputDrafts) && finishedSubSessionCount === 0
+  return isSessionEmpty(target, inputDrafts) && subSessionCount === 0
     ? 'close-session'
     : 'confirm-session'
 }

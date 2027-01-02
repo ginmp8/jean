@@ -84,7 +84,7 @@ import {
 } from './session-card-utils'
 import {
   decideSessionClose,
-  finishedSubSessionIds,
+  closingSubSessions,
   isActiveSessionGone,
   groupRunningTabs,
   isSessionBusy,
@@ -95,6 +95,7 @@ import {
   sessionsForTabBar,
   sortSessionCardsForTabs,
   topLevelTabs,
+  type ClosingSubSessions,
   type SessionCloseDecision,
 } from './session-lifecycle'
 import { useSubSessionStore } from '@/store/sub-session-store'
@@ -209,6 +210,8 @@ function HeaderPrLink({ worktree }: { worktree: Worktree }) {
     </Tooltip>
   )
 }
+
+const NO_SUB_SESSIONS: ClosingSubSessions = { ids: [], busyCount: 0 }
 
 interface SessionChatModalProps {
   worktreeId: string
@@ -522,13 +525,13 @@ export const SessionChatModal = memo(function SessionChatModal({
       closeSession({ worktreeId, worktreePath, sessionId }),
     [closeSession, worktreeId, worktreePath]
   )
-  const finishedSubSessionsOf = useCallback(
+  const subSessionsOf = useCallback(
     (sessionId: string) =>
-      finishedSubSessionIds(
+      closingSubSessions(
         sessionId,
         cards,
         card => card.session,
-        card => !isSessionBusy(card.status)
+        card => isSessionBusy(card.status)
       ),
     [cards]
   )
@@ -542,7 +545,8 @@ export const SessionChatModal = memo(function SessionChatModal({
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false)
   const [closeConfirmMode, setCloseConfirmMode] =
     useState<CloseConfirmMode>('session')
-  const [closeSubSessionCount, setCloseSubSessionCount] = useState(0)
+  const [offeredSubSessions, setOfferedSubSessions] =
+    useState<ClosingSubSessions>(NO_SUB_SESSIONS)
   const pendingCloseAction = useRef<
     ((options: { closeSubSessions: boolean }) => void) | null
   >(null)
@@ -563,12 +567,12 @@ export const SessionChatModal = memo(function SessionChatModal({
     (
       decision: SessionCloseDecision,
       sessionId: string | null,
-      subSessionIds: string[] = []
+      subSessions: ClosingSubSessions = NO_SUB_SESSIONS
     ) => {
       if (decision === 'noop') return
       if (decision === 'confirm-worktree') {
         setCloseConfirmMode('worktree')
-        setCloseSubSessionCount(0)
+        setOfferedSubSessions(NO_SUB_SESSIONS)
         pendingCloseAction.current = () => {
           onRequestCloseWorktree()
           onClose()
@@ -578,7 +582,7 @@ export const SessionChatModal = memo(function SessionChatModal({
       }
       if (!sessionId) return
       const closeTab = ({ closeSubSessions = false } = {}) => {
-        const closing = closeSubSessions ? subSessionIds : []
+        const closing = closeSubSessions ? subSessions.ids : []
         const { activeSessionIds, setActiveSession } = useChatStore.getState()
         const activeId = activeSessionIds[worktreeId]
         const [leadId] = leadIdsOf(sessionId, cards, card => card.session)
@@ -603,7 +607,7 @@ export const SessionChatModal = memo(function SessionChatModal({
       }
       if (decision === 'confirm-session') {
         setCloseConfirmMode('session')
-        setCloseSubSessionCount(subSessionIds.length)
+        setOfferedSubSessions(subSessions)
         pendingCloseAction.current = closeTab
         setCloseConfirmOpen(true)
       } else {
@@ -624,18 +628,18 @@ export const SessionChatModal = memo(function SessionChatModal({
   // Delete a session tab, asking for confirmation first when it has content.
   const removeSessionTab = useCallback(
     (session: Session) => {
-      const subSessionIds = finishedSubSessionsOf(session.id)
+      const subSessions = subSessionsOf(session.id)
       const decision = decideSessionClose({
         target: session,
         sessions: tabSessions,
         inputDrafts: useChatStore.getState().inputDrafts,
         onLastSession: 'close-session',
         keepWorktree: isServer || isBase,
-        finishedSubSessionCount: subSessionIds.length,
+        subSessionCount: subSessions.ids.length,
       })
-      applyCloseDecision(decision, session.id, subSessionIds)
+      applyCloseDecision(decision, session.id, subSessions)
     },
-    [tabSessions, isServer, isBase, applyCloseDecision, finishedSubSessionsOf]
+    [tabSessions, isServer, isBase, applyCloseDecision, subSessionsOf]
   )
 
   const handleTabAuxClick = useCallback(
@@ -657,18 +661,18 @@ export const SessionChatModal = memo(function SessionChatModal({
             id: currentSessionId,
           })
         : null
-      const subSessionIds = currentSessionId
-        ? finishedSubSessionsOf(currentSessionId)
-        : []
+      const subSessions = currentSessionId
+        ? subSessionsOf(currentSessionId)
+        : NO_SUB_SESSIONS
       const decision = decideSessionClose({
         target,
         sessions: tabSessions,
         inputDrafts: useChatStore.getState().inputDrafts,
         onLastSession: 'close-session',
         keepWorktree: isServer || isBase,
-        finishedSubSessionCount: subSessionIds.length,
+        subSessionCount: subSessions.ids.length,
       })
-      applyCloseDecision(decision, currentSessionId, subSessionIds)
+      applyCloseDecision(decision, currentSessionId, subSessions)
     }
     window.addEventListener('close-session-or-worktree', handler, {
       capture: true,
@@ -684,7 +688,7 @@ export const SessionChatModal = memo(function SessionChatModal({
     applyCloseDecision,
     isServer,
     isBase,
-    finishedSubSessionsOf,
+    subSessionsOf,
   ])
 
   // Listen for toggle-session-label event (CMD+S)
@@ -1652,9 +1656,8 @@ export const SessionChatModal = memo(function SessionChatModal({
         branchName={worktree?.branch}
         mode={closeConfirmMode}
         worktree={worktree ?? undefined}
-        finishedSubSessionCount={
-          closeConfirmMode === 'session' ? closeSubSessionCount : 0
-        }
+        subSessionCount={offeredSubSessions.ids.length}
+        busySubSessionCount={offeredSubSessions.busyCount}
       />
     </>
   )

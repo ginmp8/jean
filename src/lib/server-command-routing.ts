@@ -8,6 +8,8 @@ export const ROUTED_ARGUMENT_KEYS: ReadonlySet<string> = new Set([
   'worktree_id',
   'sessionId',
   'session_id',
+  'subSessionIds',
+  'sub_session_ids',
   'terminalId',
   'terminal_id',
   'sourceProjectId',

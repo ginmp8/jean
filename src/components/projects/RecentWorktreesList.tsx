@@ -31,6 +31,7 @@ import {
   leadIdsOf,
   mergeSessionIntoWorktreeSessions,
   nestUnderLeads,
+  type ClosingSubSessions,
 } from '@/components/chat/session-lifecycle'
 import { isGeneratingSessionName, useChatStore } from '@/store/chat-store'
 import { useProjectsStore } from '@/store/projects-store'
@@ -69,7 +70,7 @@ import { ServerTag, serverTagName } from './ServerTag'
 import { spansMultipleServers } from './server-filter'
 import {
   getRecentSessionStatus,
-  idleSubSessionIds,
+  closingSubSessionsNow,
   type RecentSessionStatus,
 } from './recent-session-status'
 
@@ -469,7 +470,7 @@ export function RecentWorktreesList({
   const [closeTarget, setCloseTarget] = useState<{
     row: RecentWorktreeItem
     mode: 'session' | 'worktree'
-    finishedSubSessionIds: string[]
+    subSessions: ClosingSubSessions
   } | null>(null)
   const refreshRecent = useCallback(
     () => refreshRecentWorktrees(queryClient),
@@ -518,14 +519,14 @@ export function RecentWorktreesList({
         includeMessageCounts: false,
       })
       const chat = useChatStore.getState()
-      const subSessionIds = idleSubSessionIds(row.session.id, sessions)
+      const subSessions = closingSubSessionsNow(row.session.id, sessions)
       const decision = decideSessionClose({
         target: row.session,
         sessions,
         inputDrafts: chat.inputDrafts,
         onLastSession: 'confirm-worktree',
         keepWorktree: isBaseSession(row.worktree),
-        finishedSubSessionCount: subSessionIds.length,
+        subSessionCount: subSessions.ids.length,
       })
       if (decision === 'noop') return
       if (decision === 'close-session') closeRow(row, 'session')
@@ -533,7 +534,7 @@ export function RecentWorktreesList({
         setCloseTarget({
           row,
           mode: decision === 'confirm-session' ? 'session' : 'worktree',
-          finishedSubSessionIds: subSessionIds,
+          subSessions,
         })
     },
     [closeRow]
@@ -1003,13 +1004,14 @@ export function RecentWorktreesList({
             closeRow(
               closeTarget.row,
               closeTarget.mode,
-              closeSubSessions ? closeTarget.finishedSubSessionIds : []
+              closeSubSessions ? closeTarget.subSessions.ids : []
             )
           }
           setCloseTarget(null)
         }}
         mode={closeTarget?.mode}
-        finishedSubSessionCount={closeTarget?.finishedSubSessionIds.length}
+        subSessionCount={closeTarget?.subSessions.ids.length}
+        busySubSessionCount={closeTarget?.subSessions.busyCount}
         branchName={closeTarget?.row.worktree.branch}
         worktree={
           closeTarget?.mode === 'worktree'

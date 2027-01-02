@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Session } from '@/types/chat'
 import type { SessionCardData } from './session-card-utils'
 import {
+  closingSubSessions,
   decideSessionClose,
   finishedSubSessionIds,
   groupRunningTabs,
@@ -275,7 +276,7 @@ describe('decideSessionClose', () => {
       inputDrafts?: Record<string, string>
       onLastSession?: 'close-session' | 'confirm-worktree'
       keepWorktree?: boolean
-      finishedSubSessionCount?: number
+      subSessionCount?: number
     } = {}
   ) =>
     decideSessionClose({
@@ -284,11 +285,11 @@ describe('decideSessionClose', () => {
       inputDrafts: options.inputDrafts ?? {},
       onLastSession: options.onLastSession ?? 'close-session',
       keepWorktree: options.keepWorktree,
-      finishedSubSessionCount: options.finishedSubSessionCount,
+      subSessionCount: options.subSessionCount,
     })
 
   it('confirms an empty lead so the dialog can offer its finished sub-sessions', () => {
-    expect(decide(empty, [empty, other], { finishedSubSessionCount: 2 })).toBe(
+    expect(decide(empty, [empty, other], { subSessionCount: 2 })).toBe(
       'confirm-session'
     )
   })
@@ -611,6 +612,22 @@ describe('leadIdsOf', () => {
     expect(leadIdsOf('a', [link('a', 'b'), link('b', 'a')], self)).toEqual([
       'b',
     ])
+  })
+})
+
+describe('closingSubSessions', () => {
+  it('lists every open sub-session and counts the busy ones', () => {
+    const items = [
+      link('lead'),
+      link('done', 'lead'),
+      link('running', 'lead', { busy: true }),
+      link('under-running', 'running'),
+      link('closed', 'lead', { archived_at: 1 }),
+      link('unrelated', undefined, { busy: true }),
+    ]
+    expect(
+      closingSubSessions('lead', items, self, item => !!item.busy)
+    ).toEqual({ ids: ['done', 'running', 'under-running'], busyCount: 1 })
   })
 })
 

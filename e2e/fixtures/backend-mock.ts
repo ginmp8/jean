@@ -122,8 +122,12 @@ export async function installBackendMock(
         },
         close_session: args => {
           const store = getWorktreeStore(args?.worktreeId as string)
-          store.sessions = store.sessions.filter(s => s.id !== args?.sessionId)
-          if (store.active_session_id === args?.sessionId) {
+          const closing = [
+            args?.sessionId,
+            ...((args?.subSessionIds as string[] | undefined) ?? []),
+          ]
+          store.sessions = store.sessions.filter(s => !closing.includes(s.id))
+          if (closing.includes(store.active_session_id)) {
             store.active_session_id = (store.sessions[0]?.id as string) ?? null
           }
           return store.active_session_id

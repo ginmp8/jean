@@ -32,12 +32,13 @@ import { visibleWorktreeIds } from './sidebar-context-menu'
 import { middleClickClose } from '@/lib/middle-click'
 import {
   decideSessionClose,
-  finishedSubSessionIds,
+  closingSubSessions,
   isSessionBusy,
   leadIdsOf,
   nestStatusGroups,
   openSessions,
   resolveActiveSessionId,
+  type ClosingSubSessions,
 } from '@/components/chat/session-lifecycle'
 import { useSubSessionStore } from '@/store/sub-session-store'
 import { useRenameWorktree, useWorktrees } from '@/services/projects'
@@ -82,8 +83,8 @@ interface WorktreeSessionListProps {
   isSelected: boolean
   isNarrowSidebar: boolean
   onSessionSelect: (sessionId: string) => void
-  /** Close a session, offering its finished sub-sessions too. */
-  onSessionRemove: (session: Session, finishedSubSessionIds: string[]) => void
+  /** Close a session, offering its sub-sessions too. */
+  onSessionRemove: (session: Session, subSessions: ClosingSubSessions) => void
 }
 
 /**
@@ -127,11 +128,11 @@ const WorktreeSessionList = memo(function WorktreeSessionList({
     (session: Session) =>
       onSessionRemove(
         session,
-        finishedSubSessionIds(
+        closingSubSessions(
           session.id,
           cards,
           card => card.session,
-          card => !isSessionBusy(card.status)
+          card => isSessionBusy(card.status)
         )
       ),
     [cards, onSessionRemove]
@@ -482,7 +483,7 @@ export const WorktreeItem = memo(function WorktreeItem({
   const [closeConfirm, setCloseConfirm] = useState<{
     mode: CloseConfirmMode
     sessionId?: string
-    finishedSubSessionIds?: string[]
+    subSessions?: ClosingSubSessions
   } | null>(null)
 
   // Check if any session has streaming AskUserQuestion waiting (blinks).
@@ -770,20 +771,20 @@ export const WorktreeItem = memo(function WorktreeItem({
   // Middle-click or "Delete Session" on a conversation row, mirroring the
   // session tab: non-empty sessions confirm first, empty ones close at once.
   const handleSessionRemove = useCallback(
-    (session: Session, finishedSubSessionIds: string[]) => {
+    (session: Session, subSessions: ClosingSubSessions) => {
       const decision = decideSessionClose({
         target: session,
         sessions: sessionList ?? [session],
         inputDrafts: useChatStore.getState().inputDrafts,
         onLastSession: 'close-session',
-        finishedSubSessionCount: finishedSubSessionIds.length,
+        subSessionCount: subSessions.ids.length,
       })
       if (decision === 'close-session') handleDeleteSession(session.id)
       else if (decision === 'confirm-session') {
         setCloseConfirm({
           mode: 'session',
           sessionId: session.id,
-          finishedSubSessionIds,
+          subSessions,
         })
       }
     },
@@ -1096,7 +1097,7 @@ export const WorktreeItem = memo(function WorktreeItem({
           setCloseConfirm(null)
           if (!intent) return
           const subSessionIds = closeSubSessions
-            ? (intent.finishedSubSessionIds ?? [])
+            ? (intent.subSessions?.ids ?? [])
             : []
           if (intent.mode === 'session' && intent.sessionId) {
             if (subSessionIds.length > 0) {
@@ -1116,7 +1117,8 @@ export const WorktreeItem = memo(function WorktreeItem({
         branchName={worktree.branch}
         mode={closeConfirm?.mode ?? 'worktree'}
         worktree={worktree}
-        finishedSubSessionCount={closeConfirm?.finishedSubSessionIds?.length}
+        subSessionCount={closeConfirm?.subSessions?.ids.length}
+        busySubSessionCount={closeConfirm?.subSessions?.busyCount}
       />
     </div>
   )

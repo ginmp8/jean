@@ -1355,6 +1355,7 @@ describe('MagicModal commit and close session', () => {
         worktreeId: 'wt-1',
         worktreePath: '/repo/worktree',
         sessionId: 's-1',
+        subSessionIds: [],
       })
     )
   })

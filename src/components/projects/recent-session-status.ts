@@ -1,4 +1,7 @@
-import { finishedSubSessionIds } from '@/components/chat/session-lifecycle'
+import {
+  closingSubSessions,
+  type ClosingSubSessions,
+} from '@/components/chat/session-lifecycle'
 import { useChatStore } from '@/store/chat-store'
 import type { Session } from '@/types/chat'
 
@@ -50,28 +53,19 @@ export function getRecentSessionStatus(
   return { label: 'Idle', tone: 'idle' }
 }
 
-/**
- * Sub-sessions in `sessions` that can close together with `leadId`: not at
- * work, not waiting for the user, and not scheduled. Reads the live chat state
- * at the time of the call.
- */
-export function idleSubSessionIds(
+/** All sub-sessions in `sessions` that the close dialog offers for `leadId`. */
+export function closingSubSessionsNow(
   leadId: string,
   sessions: readonly Session[]
-): string[] {
+): ClosingSubSessions {
+  return closingSubSessions(leadId, sessions, session => session, isBusyNow)
+}
+
+function isBusyNow(session: Session): boolean {
   const chat = useChatStore.getState()
-  return finishedSubSessionIds(
-    leadId,
-    sessions,
-    session => session,
-    session => {
-      const { tone } = getRecentSessionStatus(session, {
-        sending: chat.sendingSessionIds[session.id] ?? false,
-        waiting: chat.waitingForInputSessionIds[session.id] ?? false,
-      })
-      return (
-        tone !== 'working' && tone !== 'waiting' && !session.scheduled_wakeup
-      )
-    }
-  )
+  const { tone } = getRecentSessionStatus(session, {
+    sending: chat.sendingSessionIds[session.id] ?? false,
+    waiting: chat.waitingForInputSessionIds[session.id] ?? false,
+  })
+  return tone === 'working' || tone === 'waiting' || !!session.scheduled_wakeup
 }

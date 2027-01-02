@@ -509,6 +509,8 @@
   "close_session": {
     "args": [
       "sessionId",
+      "stopSubSessions",
+      "subSessionIds",
       "worktreeId",
       "worktreePath"
     ]

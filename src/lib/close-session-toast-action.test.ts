@@ -33,8 +33,12 @@ function tapAction(options: { action?: unknown } | undefined) {
 
 function makeActions() {
   return {
-    close: vi.fn(async (_target: typeof target) => undefined),
-    restore: vi.fn(async (_target: typeof target) => undefined),
+    close: vi.fn(
+      async (_target: typeof target & { subSessionIds?: string[] }) => undefined
+    ),
+    restore: vi.fn(
+      async (_target: typeof target & { keepActive?: boolean }) => undefined
+    ),
   }
 }
 
@@ -55,7 +59,10 @@ describe('closeSessionToastOptions', () => {
 
     expect(options.duration).toBe(CLOSE_SESSION_TOAST_DURATION_MS)
     tapAction(options)
-    expect(actions.close).toHaveBeenCalledWith(target)
+    expect(actions.close).toHaveBeenCalledWith({
+      ...target,
+      subSessionIds: [],
+    })
 
     await vi.waitFor(() => expect(toast.success).toHaveBeenCalled())
     const [message, undoToast] = vi.mocked(toast.success).mock.calls[0] ?? []
@@ -120,7 +127,10 @@ describe('afterSuccessCloseOptions', () => {
   it('closes at once when asked, with Undo and no toast action', async () => {
     const actions = makeActions()
     expect(afterSuccessCloseOptions(target, actions, true)).toEqual({})
-    expect(actions.close).toHaveBeenCalledWith(target)
+    expect(actions.close).toHaveBeenCalledWith({
+      ...target,
+      subSessionIds: [],
+    })
     await vi.waitFor(() => expect(toast.success).toHaveBeenCalled())
     expect(vi.mocked(toast.success).mock.calls[0]?.[0]).toBe('Session closed')
   })
@@ -132,42 +142,56 @@ describe('afterSuccessCloseOptions', () => {
       last_run_status: 'completed',
       ...extra,
     })
-    const idsOf = (fn: ReturnType<typeof makeActions>['close']) =>
-      fn.mock.calls.map(([called]) => called.sessionId)
 
-    it('closes idle sub-sessions first, and Undo restores all', async () => {
-      cacheSessions(
-        ['s-1', 'other'],
-        [
-          sub('child', 's-1'),
-          sub('grandchild', 'child'),
-          sub('running', 's-1', { last_run_status: 'running' }),
-          sub('waiting', 's-1', { waiting_for_input: true }),
-          sub('foreign', 'other'),
-        ]
-      )
-      const actions = makeActions()
-      afterSuccessCloseOptions(target, actions, true)
-      await vi.waitFor(() => expect(toast.success).toHaveBeenCalled())
+    it.each([
+      { trigger: 'immediate close', closeNow: true },
+      { trigger: 'success notification', closeNow: false },
+    ])(
+      'stops and closes the group via $trigger and restores the lead first on Undo',
+      async ({ closeNow }) => {
+        cacheSessions(
+          ['s-1', 'other'],
+          [
+            sub('child', 's-1'),
+            sub('grandchild', 'child'),
+            sub('running', 's-1', { last_run_status: 'running' }),
+            sub('waiting', 'running', { waiting_for_input: true }),
+            sub('foreign', 'other'),
+          ]
+        )
+        const actions = makeActions()
+        const options = afterSuccessCloseOptions(target, actions, closeNow)
+        if (!closeNow) tapAction(options)
+        await vi.waitFor(() => expect(toast.success).toHaveBeenCalled())
 
-      expect(idsOf(actions.close)).toEqual(['grandchild', 'child', 's-1'])
-      const [message, undoToast] = vi.mocked(toast.success).mock.calls[0] ?? []
-      expect(message).toBe('Session and 2 sub-sessions closed')
+        const subSessionIds = ['child', 'running', 'grandchild', 'waiting']
+        expect(actions.close.mock.calls).toEqual([
+          [{ ...target, subSessionIds, stopSubSessions: true }],
+        ])
+        const [message, undoToast] =
+          vi.mocked(toast.success).mock.calls[0] ?? []
+        expect(message).toBe('Session and 4 sub-sessions closed')
+        expect(undoToast?.description).toBeDefined()
 
-      tapAction(undoToast)
-      await vi.waitFor(() =>
-        expect(idsOf(actions.restore)).toEqual(['grandchild', 'child', 's-1'])
-      )
-    })
+        tapAction(undoToast)
+        await vi.waitFor(() =>
+          expect(actions.restore.mock.calls).toEqual([
+            [target],
+            ...subSessionIds.map(sessionId => [
+              { ...target, sessionId, keepActive: true },
+            ]),
+          ])
+        )
+      }
+    )
 
-    it('keeps the session open when a sub-session does not close', async () => {
+    it('offers no Undo when the close fails', async () => {
       cacheSessions(['s-1'], [sub('child', 's-1')])
       const actions = makeActions()
       actions.close.mockRejectedValueOnce(new Error('failed'))
       afterSuccessCloseOptions(target, actions, true)
       await new Promise(resolve => setTimeout(resolve))
 
-      expect(idsOf(actions.close)).toEqual(['child'])
       expect(toast.success).not.toHaveBeenCalled()
     })
   })

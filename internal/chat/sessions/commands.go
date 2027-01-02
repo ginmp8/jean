@@ -101,8 +101,8 @@ func init() {
 		rt.EmitCacheInvalidation("sessions")
 		return nil, nil
 	})
-	core.CommandRequired("close_session", []string{"worktree_id", "worktree_path", "session_id"}, func(ctx context.Context, rt *core.Runtime, a sessionArgs) (*string, error) {
-		return CloseSession(ctx, rt, a.WorktreeID, a.WorktreePath, a.SessionID)
+	core.CommandRequired("close_session", []string{"worktree_id", "worktree_path", "session_id"}, func(ctx context.Context, rt *core.Runtime, a CloseSessionArgs) (*string, error) {
+		return CloseSession(ctx, rt, a)
 	})
 	core.CommandRequired("restore_session", []string{"worktree_id", "worktree_path", "session_id"}, func(_ context.Context, rt *core.Runtime, a struct {
 		sessionArgs

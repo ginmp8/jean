@@ -375,10 +375,19 @@ sub-sessions. When a lead sends `send_chat_message` to its own closed
 sub-session, Jean reopens it (`restore_session` with `keepActive`); other callers
 get an error.
 
-"Commit and close session" also closes the idle sub-sessions of the same
-worktree, before the session itself. The background commit does it in
-`closeSessionWithUndo` (`src/lib/close-session-toast-action.ts`; Undo restores
-them too). An action that runs in the session tells the agent to do it through
+Closing a lead with its sub-sessions is one `close_session` call with
+`subSessionIds`: one index write and one invalidation. The close dialog offers all
+sub-sessions in the worktree and sends `stopSubSessions`, which first stops those
+that run or wait, all at the same time (`queue.StopClosing`). Without the flag they
+stay open. Never close or restore
+the lead apart from its sub-sessions: one whose lead is not listed shows as a tab.
+
+"Commit and close session" and "Close session" on a success notification
+close all sub-sessions in the same worktree without a dialog. Both stop
+sub-sessions that run or wait. The background commit and the notification use
+`closeSessionWithUndo` in `src/lib/close-session-toast-action.ts`. Undo restores
+the lead first, then its sub-sessions. It does not restart stopped work.
+For an in-session commit, the prompt tells the agent to close the group through
 Jean MCP (`src/lib/close-session-prompt.ts`).
 
 An open sub-session shows its parent session in the same strip, above

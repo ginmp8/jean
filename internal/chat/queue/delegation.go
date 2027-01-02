@@ -202,6 +202,48 @@ func cancelChildren(rt *core.Runtime, leadID string, visited map[string]bool) er
 	return nil
 }
 
+// StopClosing stops the sessions of a worktree that close with their lead, all
+// at the same time. Their links are settled before the first run ends, so no
+// lead gets an update and no queued prompt starts.
+func StopClosing(rt *core.Runtime, worktreeID string, sessionIDs []string) {
+	now := core.NowSecs()
+	var stop []string
+	for _, id := range sessionIDs {
+		err := store.WithExistingMetadataMut(rt, id, func(m *model.SessionMetadata) {
+			if m.WorktreeID != worktreeID || m.ArchivedAt != nil {
+				return
+			}
+			managed := registry.IsSessionActivelyManaged(id)
+			if managed {
+				stop = append(stop, id)
+			}
+			link := m.DelegatedBy
+			if link == nil || (!managed && !link.Armed && len(m.QueuedMessages) == 0) {
+				return
+			}
+			if link.Armed {
+				link.Outcome = &model.DelegationOutcome{Status: model.DelegationCancelled, EndedAt: now, ReportedAt: &now}
+			}
+			link.Armed, link.Stopped = false, true
+		})
+		if err != nil {
+			log.Printf("[Delegation] settling closing session %s failed: %v", id, err)
+		}
+	}
+	var wg sync.WaitGroup
+	for _, id := range stop {
+		wg.Go(func() {
+			cancelled, err := registry.CancelProcess(rt, id, worktreeID)
+			if err != nil {
+				log.Printf("[Delegation] stopping closing session %s failed: %v", id, err)
+			} else if cancelled {
+				registry.ReleaseActiveSend(id)
+			}
+		})
+	}
+	wg.Wait()
+}
+
 // reportRunEnd records the end of a run of sessionID (any exit) on its armed
 // link and hands the lead its update when the batch is ready. Idempotent:
 // the link is disarmed under the metadata lock before anything is sent. A
