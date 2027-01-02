@@ -72,8 +72,10 @@ beforeEach(() => {
     cpuPercent: 23.4,
     memoryUsed: 16 * 1024 ** 3,
     memoryTotal: 64 * 1024 ** 3,
-    diskUsed: 300 * 1024 ** 3,
-    diskTotal: 400 * 1024 ** 3,
+    disks: [
+      { path: '/', used: 300 * 1024 ** 3, total: 400 * 1024 ** 3 },
+      { path: '/tmp', used: 1024 ** 3, total: 10 * 1024 ** 3 },
+    ],
   })
   environment.mobile = false
   environment.claudeReady = false
@@ -181,6 +183,8 @@ describe('ThreadDetailsButton', () => {
       expect(await screen.findByText('23%')).toBeInTheDocument()
       expect(screen.getByText('16.0 GB / 64.0 GB (25%)')).toBeInTheDocument()
       expect(screen.getByText('300.0 GB / 400.0 GB (75%)')).toBeInTheDocument()
+      expect(screen.getByText('Disk /tmp')).toBeInTheDocument()
+      expect(screen.getByText('1.0 GB / 10.0 GB (10%)')).toBeInTheDocument()
       expect(resources.invoke).toHaveBeenCalledWith(
         'server-a',
         'get_system_resources'
@@ -197,7 +201,7 @@ describe('ThreadDetailsButton', () => {
     }
   })
 
-  it('hides only the disk row when an older server does not send it', async () => {
+  it('hides only the disk rows when an older server does not send it', async () => {
     resources.invoke.mockResolvedValue({
       cpuPercent: 23.4,
       memoryUsed: 16 * 1024 ** 3,
@@ -207,7 +211,7 @@ describe('ThreadDetailsButton', () => {
     renderDetails()
     await user.click(screen.getByRole('button', { name: /^details/i }))
     expect(await screen.findByText('23%')).toBeInTheDocument()
-    expect(screen.queryByText('Disk')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Disk/)).not.toBeInTheDocument()
   })
 
   it('hides all resource rows when the server does not support it', async () => {

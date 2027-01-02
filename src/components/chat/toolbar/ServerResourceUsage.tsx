@@ -10,7 +10,7 @@ function formatUsage(used: number, total: number): string {
 }
 
 /**
- * Details menu section: CPU, memory, and disk of the server that runs the session.
+ * Details menu section: CPU, memory, and disks of the server that runs the session.
  * Render it only inside the open menu, because it polls while mounted.
  */
 export function ServerResourceUsage({ serverId }: { serverId?: string }) {
@@ -29,16 +29,14 @@ export function ServerResourceUsage({ serverId }: { serverId?: string }) {
           label="Memory"
           value={data ? formatUsage(data.memoryUsed, data.memoryTotal) : '–'}
         />
-        {(!data || !!data.diskTotal) && (
+        {!data && <DetailsRow label="Disk /" value="–" />}
+        {data?.disks?.map(disk => (
           <DetailsRow
-            label="Disk"
-            value={
-              data?.diskTotal
-                ? formatUsage(data.diskUsed ?? 0, data.diskTotal)
-                : '–'
-            }
+            key={disk.path}
+            label={`Disk ${disk.path}`}
+            value={formatUsage(disk.used, disk.total)}
           />
-        )}
+        ))}
       </DetailsRows>
       <DropdownMenuSeparator />
     </>

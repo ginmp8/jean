@@ -44,8 +44,10 @@ export function DetailsRow({
       ) : (
         <span className="w-4 shrink-0" />
       )}
-      <span className="text-muted-foreground">{label}</span>
-      <span className="ml-auto pl-3 tabular-nums">{value}</span>
+      <span className="min-w-0 truncate text-muted-foreground" title={label}>
+        {label}
+      </span>
+      <span className="ml-auto shrink-0 pl-3 tabular-nums">{value}</span>
     </div>
   )
 }

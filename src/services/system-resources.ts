@@ -7,9 +7,8 @@ export interface SystemResources {
   cpuPercent: number
   memoryUsed: number
   memoryTotal: number
-  /** Disk of the home directory. Older servers do not send it; 0 = unknown. */
-  diskUsed?: number
-  diskTotal?: number
+  /** Real mounted filesystems. Older servers do not send them. */
+  disks?: { path: string; used: number; total: number }[]
 }
 
 const POLL_INTERVAL_MS = 3000
