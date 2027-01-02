@@ -405,8 +405,8 @@ characters, with the partial output of a live run), and the id to read more with
 Mod+Shift+Enter keeps its keybinding (approve plan in a new session).
 
 **Read-only MCP tools.** A tool in `tools.json` that changes nothing needs
-`annotations.readOnlyHint: true`: Claude blocks all other MCP tools in Plan
-mode. Never set it on a tool that changes data or returns a secret.
+`annotations.readOnlyHint: true`: Claude and Codex block all other MCP tools in
+Plan mode. Never set it on a tool that changes data or returns a secret.
 
 **Mode limit.** An MCP caller cannot start a run above its own mode, but a
 session's saved mode can be higher than such a limited run. Turns that Jean

@@ -3482,14 +3482,24 @@ const ChatWindowContent = memo(function ChatWindowContent({
                                     role="status"
                                   >
                                     <ClipboardList className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                                    <span>
-                                      <span className="font-medium">
-                                        Plan mode.
-                                      </span>{' '}
-                                      Jean will explore and propose a plan. It
-                                      will not change code until you approve, or
-                                      until you switch modes.
-                                    </span>
+                                    {session?.delegated_by?.side_question ? (
+                                      <span>
+                                        <span className="font-medium">
+                                          Side question.
+                                        </span>{' '}
+                                        Jean will answer here without changing
+                                        files or interrupting the main session.
+                                      </span>
+                                    ) : (
+                                      <span>
+                                        <span className="font-medium">
+                                          Plan mode.
+                                        </span>{' '}
+                                        Jean will explore and propose a plan. It
+                                        will not change code until you approve,
+                                        or until you switch modes.
+                                      </span>
+                                    )}
                                   </div>
                                 )}
                                 {/* Pending @ mentions and skills */}
