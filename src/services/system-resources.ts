@@ -7,12 +7,15 @@ export interface SystemResources {
   cpuPercent: number
   memoryUsed: number
   memoryTotal: number
+  /** Disk of the home directory. Older servers do not send it; 0 = unknown. */
+  diskUsed?: number
+  diskTotal?: number
 }
 
 const POLL_INTERVAL_MS = 3000
 
 /**
- * Live CPU and memory of a Jean server. It polls while the calling component is
+ * Live CPU, memory, and disk usage of a Jean server. It polls while the calling component is
  * mounted, so mount it only in a view that the user has open.
  */
 export function useSystemResources(serverId: string | undefined) {

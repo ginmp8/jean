@@ -4,17 +4,18 @@ import { formatBytes } from '@/lib/format-bytes'
 import { useSystemResources } from '@/services/system-resources'
 import { DetailsRow, DetailsRows } from './DetailsRow'
 
+function formatUsage(used: number, total: number): string {
+  const percent = total ? Math.round((used / total) * 100) : 0
+  return `${formatBytes(used)} / ${formatBytes(total)} (${percent}%)`
+}
+
 /**
- * Details menu section: CPU and memory of the server that runs the session.
+ * Details menu section: CPU, memory, and disk of the server that runs the session.
  * Render it only inside the open menu, because it polls while mounted.
  */
 export function ServerResourceUsage({ serverId }: { serverId?: string }) {
   const { data, isError } = useSystemResources(serverId)
   if (isError) return null
-
-  const memoryPercent = data?.memoryTotal
-    ? Math.round((data.memoryUsed / data.memoryTotal) * 100)
-    : 0
 
   return (
     <>
@@ -26,12 +27,18 @@ export function ServerResourceUsage({ serverId }: { serverId?: string }) {
         />
         <DetailsRow
           label="Memory"
-          value={
-            data
-              ? `${formatBytes(data.memoryUsed)} / ${formatBytes(data.memoryTotal)} (${memoryPercent}%)`
-              : '–'
-          }
+          value={data ? formatUsage(data.memoryUsed, data.memoryTotal) : '–'}
         />
+        {(!data || !!data.diskTotal) && (
+          <DetailsRow
+            label="Disk"
+            value={
+              data?.diskTotal
+                ? formatUsage(data.diskUsed ?? 0, data.diskTotal)
+                : '–'
+            }
+          />
+        )}
       </DetailsRows>
       <DropdownMenuSeparator />
     </>
