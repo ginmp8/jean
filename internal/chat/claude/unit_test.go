@@ -492,6 +492,41 @@ func TestHostKeepsStdinOpenWhileMonitorRuns(t *testing.T) {
 	}
 }
 
+func TestHostEndsTheTurnOnlyOnTheLastResult(t *testing.T) {
+	const (
+		last    = `{"type":"result","is_error":false,"num_turns":2,"queued_turn_count":0}`
+		started = `{"type":"system","subtype":"task_started","task_id":"k1","tool_use_id":"b1"}`
+		ended   = `{"type":"system","subtype":"task_notification","task_id":"k1","status":"completed"}`
+	)
+	for name, tc := range map[string]struct {
+		before []string
+		steer  bool
+		result string
+		want   bool
+	}{
+		"last result":             {result: last, want: true},
+		"finished task":           {before: []string{started, ended}, result: last, want: true},
+		"running task":            {before: []string{started}, result: last},
+		"pending steer":           {steer: true, result: last},
+		"queued turn":             {result: `{"type":"result","is_error":false,"num_turns":2,"queued_turn_count":1}`},
+		"resume stopped old task": {result: `{"type":"result","is_error":false,"num_turns":0,"queued_turn_count":0}`},
+		"failed turn":             {result: `{"type":"result","is_error":true,"num_turns":2,"queued_turn_count":0}`},
+		"older CLI":               {result: resultLine},
+	} {
+		var s hostState
+		s.onStdoutLine(initialEcho)
+		for _, line := range tc.before {
+			s.onStdoutLine(line)
+		}
+		if tc.steer {
+			s.acceptSteer("x")
+		}
+		if got := s.onStdoutLine(tc.result).turnEnd; got != tc.want {
+			t.Errorf("%s: turnEnd %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
 func TestHostRejectedWriteRemovesPendingSteer(t *testing.T) {
 	var s hostState
 	s.onStdoutLine(initialEcho)

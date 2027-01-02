@@ -55,7 +55,7 @@ export function QuestionRows({
 }: {
   questions: InlineQuestion[]
   picks: number[][]
-  /** A click sends the option, so the rows show numbers and are not picked */
+  /** Shows the numbers of the options */
   numbered?: boolean
   disabled: boolean
   onPick: (questionIndex: number, optionIndex: number) => void
@@ -89,7 +89,7 @@ export function QuestionRows({
                 <button
                   type="button"
                   disabled={disabled}
-                  aria-pressed={numbered ? undefined : picked}
+                  aria-pressed={picked}
                   onClick={() => onPick(questionIndex, index)}
                   className={PICK_BUTTON_CLASS}
                 >

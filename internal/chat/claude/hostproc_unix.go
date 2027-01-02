@@ -167,6 +167,9 @@ func runHost(argv []string) error {
 		if !decision.drop {
 			appendLine(decision.write)
 		}
+		if decision.turnEnd {
+			appendLine(compactJSON(map[string]any{"type": store.ClaudeHostTurnEndType}))
+		}
 	})
 
 	// stdout closed: no more steers can land.

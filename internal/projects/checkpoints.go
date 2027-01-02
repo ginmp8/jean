@@ -295,7 +295,16 @@ func ckptCaptureCommits(repoPath, message string) (working, index string, err er
 	tmpIndex := filepath.Join(gitDir, "jean-checkpoint-index-"+core.NewUUID())
 	defer os.Remove(tmpIndex)
 
-	indexTree, err := ckptGit(repoPath, "", "write-tree")
+	// write-tree locks its index. On a copy, it cannot collide with a Git
+	// command of the user or the UI.
+	if data, err := os.ReadFile(filepath.Join(gitDir, "index")); err == nil {
+		if err := os.WriteFile(tmpIndex, data, 0o600); err != nil {
+			return "", "", fmt.Errorf("Failed to copy the Git index: %v", err)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", "", fmt.Errorf("Failed to read the Git index: %v", err)
+	}
+	indexTree, err := ckptGit(repoPath, tmpIndex, "write-tree")
 	if err != nil {
 		return "", "", err
 	}
@@ -445,6 +454,25 @@ func FinalizeCheckpoint(rt *core.Runtime, worktreeID, checkpointID string) (*AiC
 	lock := ckptLock(worktreeID)
 	lock.Lock()
 	defer lock.Unlock()
+	return ckptFinalizeLocked(rt, worktreeID, checkpointID)
+}
+
+// FinalizeCheckpointInBackground is FinalizeCheckpoint without the wait: the
+// capture hashes the whole worktree, and the end of a turn must not wait for
+// it. It returns with the lock of the worktree taken, so the next turn
+// (CreateCheckpoint) and the checkpoint list wait for the result.
+func FinalizeCheckpointInBackground(rt *core.Runtime, worktreeID, checkpointID string) {
+	lock := ckptLock(worktreeID)
+	lock.Lock()
+	go func() {
+		defer lock.Unlock()
+		if _, err := ckptFinalizeLocked(rt, worktreeID, checkpointID); err != nil {
+			log.Printf("[Checkpoint] finalize failed cp=%s: %v", checkpointID, err)
+		}
+	}()
+}
+
+func ckptFinalizeLocked(rt *core.Runtime, worktreeID, checkpointID string) (*AiCheckpoint, error) {
 	store, err := ckptLoadStore(rt, worktreeID)
 	if err != nil {
 		return nil, err
@@ -489,8 +517,16 @@ func FinalizeCheckpoint(rt *core.Runtime, worktreeID, checkpointID string) (*AiC
 	return &result, nil
 }
 
+// ckptLoadSettled loads the store after a running finalize.
+func ckptLoadSettled(rt *core.Runtime, worktreeID string) (*ckptStore, error) {
+	lock := ckptLock(worktreeID)
+	lock.Lock()
+	defer lock.Unlock()
+	return ckptLoadStore(rt, worktreeID)
+}
+
 func ckptGet(rt *core.Runtime, worktreeID, checkpointID string) (*AiCheckpoint, error) {
-	store, err := ckptLoadStore(rt, worktreeID)
+	store, err := ckptLoadSettled(rt, worktreeID)
 	if err != nil {
 		return nil, err
 	}
@@ -518,7 +554,7 @@ func createAICheckpointCmd(_ context.Context, rt *core.Runtime, a ckptCreateArgs
 }
 
 func listAICheckpointsCmd(_ context.Context, rt *core.Runtime, a worktreeIDArgs) ([]AiCheckpoint, error) {
-	store, err := ckptLoadStore(rt, a.WorktreeID)
+	store, err := ckptLoadSettled(rt, a.WorktreeID)
 	if err != nil {
 		return nil, err
 	}

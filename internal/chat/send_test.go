@@ -20,6 +20,7 @@ import (
 	"github.com/coollabsio/jean/internal/chat/sessions"
 	"github.com/coollabsio/jean/internal/chat/store"
 	"github.com/coollabsio/jean/internal/core"
+	"github.com/coollabsio/jean/internal/projects"
 )
 
 // End-to-end tests of send_chat_message and the other chat-send commands,
@@ -670,6 +671,10 @@ func TestCheckpointIsAttachedInAGitWorktree(t *testing.T) {
 	created, ok := eventNamed(h.takeEvents(), "checkpoint:created")
 	if !ok || run.CheckpointID == nil || created["checkpoint_id"] != *run.CheckpointID || created["run_id"] != run.RunID {
 		t.Fatalf("checkpoint event %v run %+v", created, run)
+	}
+	// Waits for the background finalize of the turn.
+	if cp, err := projects.FinalizeCheckpoint(h.rt, "wt-1", *run.CheckpointID); err != nil || cp.EndCommit == nil {
+		t.Fatalf("finalized checkpoint %+v, %v", cp, err)
 	}
 }
 

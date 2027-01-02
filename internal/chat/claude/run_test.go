@@ -228,6 +228,25 @@ func TestRunFailsWhenCLIMissing(t *testing.T) {
 	}
 }
 
+func TestHostRunEndsBeforeASlowExit(t *testing.T) {
+	f := newFixture(t, "slowexit", nil)
+	input, output := f.newRun(t, "s-slow", "run-1", "hi")
+	start := time.Now()
+	res, err := claudeBackend{}.Run(context.Background(), f.rt, &backend.TurnRequest{
+		SessionID: "s-slow", WorktreeID: "w1", WorkingDir: f.work, RunID: "run-1",
+		InputFile: input, OutputFile: output,
+	})
+	took := time.Since(start)
+	if err != nil || res.Content != "All done." || res.Cancelled || res.ResumeID != "cs-slow" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if took > 2500*time.Millisecond {
+		t.Fatalf("the reply waited %s for the CLI exit", took)
+	}
+	// The host still writes to the temp dir until the CLI exits.
+	waitFor(t, "the host exit", func() bool { return store.ClaudeHostExited(f.rt, "s-slow", "run-1") })
+}
+
 func TestHostRunAcceptsSteerMidTurn(t *testing.T) {
 	f := newFixture(t, "steer", nil)
 	sid := "s-steer"

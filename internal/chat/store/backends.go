@@ -85,7 +85,9 @@ func parseWith(backend model.Backend, lines []string, run *model.RunEntry) (mode
 // last line.
 const (
 	ClaudeHostStartType = "jean_claude_host_start"
-	ClaudeHostExitType  = "jean_claude_host_exit"
+	// ClaudeHostTurnEndType: no more output comes, but the CLI still exits.
+	ClaudeHostTurnEndType = "jean_claude_host_turn_end"
+	ClaudeHostExitType    = "jean_claude_host_exit"
 )
 
 // ClaudeHostMarkerType returns the host marker type of a run JSONL line, ""
@@ -99,7 +101,7 @@ func ClaudeHostMarkerType(line string) string {
 		return ""
 	}
 	switch t, _ := jsonStr(v, "type"); t {
-	case ClaudeHostStartType, ClaudeHostExitType:
+	case ClaudeHostStartType, ClaudeHostTurnEndType, ClaudeHostExitType:
 		return t
 	}
 	return ""

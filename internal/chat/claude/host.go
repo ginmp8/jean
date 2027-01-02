@@ -35,6 +35,10 @@ import (
 // (the CLI echoes it only at its next turn boundary, which can be minutes
 // later). Replayed user text lines (the initial prompt and steer echoes) are
 // dropped.
+//
+// The CLI needs most of a second to exit. When its result line shows that no
+// turn can follow (isLastResult), the host writes ClaudeHostTurnEndType at once,
+// so the reply does not wait for the exit.
 
 // HostArg is the argv marker of the Claude host mode.
 const HostArg = "--jean-claude-host"
@@ -86,6 +90,8 @@ type stdoutDecision struct {
 	drop  bool
 	// closeStdin: the turn finished with no steer pending.
 	closeStdin bool
+	// turnEnd: the line is the last output of the run.
+	turnEnd bool
 }
 
 // hostState is the finish rule and echo filter, free of IO.
@@ -94,6 +100,9 @@ type hostState struct {
 	initialEchoSeen bool
 	pendingSteers   []string
 	monitors        runningMonitors
+	// tasks are the running background tasks of any kind. Each can start one
+	// more turn, also after stdin closed.
+	tasks map[string]bool
 	// idleSince is set while the CLI is between turns with stdin open.
 	idleSince *time.Time
 }
@@ -144,6 +153,35 @@ func startsTurn(v any) bool {
 	return false
 }
 
+// trackTask keeps tasks current.
+func (s *hostState) trackTask(v any) {
+	if strOr(v, "type", "") != "system" {
+		return
+	}
+	task := strOr(v, "task_id", "")
+	switch strOr(v, "subtype", "") {
+	case "task_started":
+		if s.tasks == nil {
+			s.tasks = map[string]bool{}
+		}
+		s.tasks[task] = true
+	case "task_notification":
+		if store.IsFinalTaskStatus(strOr(v, "status", "")) {
+			delete(s.tasks, task)
+		}
+	}
+}
+
+// isLastResult reports a result line that no turn follows. In doubt it is
+// false and the run ends when the CLI exits: an error, a CLI that does not
+// report its queued turns, or a result without a turn (a resume that first
+// stops old background tasks).
+func (s *hostState) isLastResult(result any) bool {
+	return field(result, "is_error") == false &&
+		field(result, "queued_turn_count") != nil && u64Or(result, "queued_turn_count", 1) == 0 &&
+		u64Or(result, "num_turns", 0) > 0 && len(s.tasks) == 0
+}
+
 // acceptSteer returns the stdin line of a steer, or an error once the turn
 // finished (stdin closed).
 func (s *hostState) acceptSteer(text string) (string, error) {
@@ -167,6 +205,7 @@ func (s *hostState) onStdoutLine(line string) stdoutDecision {
 	if !ok {
 		return keep
 	}
+	s.trackTask(v)
 	if s.monitors.onLine(v) && s.idleSince != nil {
 		// The wait for the wake-up turn starts now.
 		now := time.Now()
@@ -189,6 +228,7 @@ func (s *hostState) onStdoutLine(line string) stdoutDecision {
 		if len(s.pendingSteers) == 0 && len(s.monitors.tasks) == 0 {
 			s.stdinClosed = true
 			keep.closeStdin = true
+			keep.turnEnd = s.isLastResult(v)
 			return keep
 		}
 		now := time.Now()

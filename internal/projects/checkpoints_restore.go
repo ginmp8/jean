@@ -307,7 +307,7 @@ func ckptStrPtr(s string) *string { return &s }
 
 // ckptAnalyze reports whether restoring this turn would collide with later work.
 func ckptAnalyze(rt *core.Runtime, worktreeID, checkpointID string) (*CheckpointRestoreAnalysis, error) {
-	store, err := ckptLoadStore(rt, worktreeID)
+	store, err := ckptLoadSettled(rt, worktreeID)
 	if err != nil {
 		return nil, err
 	}

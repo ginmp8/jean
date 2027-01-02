@@ -1253,6 +1253,7 @@ export const CompactMessageList = memo(
                     {inlineQuestion && !planTasks && onSendAnswer && (
                       <InlineQuestionOptions
                         questions={inlineQuestion.questions}
+                        sessionId={sessionId}
                         disabled={isSending}
                         onSend={onSendAnswer}
                       />

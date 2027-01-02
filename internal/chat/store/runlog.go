@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,12 +68,9 @@ func (w *RunLogWriter) updateRun(f func(m *model.SessionMetadata, run *model.Run
 	})
 }
 
-func (w *RunLogWriter) finalizeCheckpoint(checkpointID *string, on string) {
-	if checkpointID == nil {
-		return
-	}
-	if _, err := projects.FinalizeCheckpoint(w.rt, w.worktreeID, *checkpointID); err != nil {
-		log.Printf("[Checkpoint] finalize on %s failed run=%s cp=%s: %v", on, w.runID, *checkpointID, err)
+func (w *RunLogWriter) finalizeCheckpoint(checkpointID *string) {
+	if checkpointID != nil {
+		projects.FinalizeCheckpointInBackground(w.rt, w.worktreeID, *checkpointID)
 	}
 }
 
@@ -101,7 +97,7 @@ func (w *RunLogWriter) Complete(assistantMessageID string, claudeSessionID *stri
 	if err != nil {
 		return err
 	}
-	w.finalizeCheckpoint(checkpointID, "complete")
+	w.finalizeCheckpoint(checkpointID)
 	return nil
 }
 
@@ -170,7 +166,7 @@ func (w *RunLogWriter) finishCancelled(assistantMessageID, claudeSessionID *stri
 		return err
 	}
 	// Finalize anyway, so the user can review or restore partial changes.
-	w.finalizeCheckpoint(checkpointID, "cancel")
+	w.finalizeCheckpoint(checkpointID)
 	return nil
 }
 

@@ -934,6 +934,7 @@ export const MessageItem = memo(function MessageItem({
       {shownInlineQuestion && !shownParallelPlan && onSendAnswer && (
         <InlineQuestionOptions
           questions={shownInlineQuestion.questions}
+          sessionId={sessionId}
           disabled={isSending}
           onSend={onSendAnswer}
         />

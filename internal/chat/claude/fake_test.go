@@ -149,6 +149,14 @@ func runFakeClaude(scenario string, args []string) int {
 		out(`{"type":"assistant","message":{"content":[{"type":"text","text":" CI passed."}]}}`)
 		out(`{"type":"result","subtype":"success","usage":{"input_tokens":1}}`)
 		_, _ = stdin.ReadString('\n')
+	case "slowexit":
+		// Host mode: the CLI exits long after its last result.
+		time.Sleep(200 * time.Millisecond)
+		out(`{"type":"user","message":{"role":"user","content":"hi"},"isReplay":true}`)
+		out(`{"type":"system","subtype":"init","session_id":"cs-slow"}`)
+		out(`{"type":"assistant","message":{"content":[{"type":"text","text":"All done."}]}}`)
+		out(`{"type":"result","subtype":"success","is_error":false,"num_turns":1,"queued_turn_count":0,"usage":{"input_tokens":1}}`)
+		time.Sleep(3 * time.Second)
 	case "delayed":
 		out(`{"type":"system","subtype":"init","session_id":"cs-resumed"}`)
 		out(`{"type":"assistant","message":{"content":[{"type":"text","text":"resumed"}]}}`)

@@ -179,9 +179,9 @@ type tail struct {
 	// monitorWait is the last chat:monitor_wait description.
 	monitorWait string
 	// hostBacked runs (steerable) can have several results; only the host's
-	// exit marker ends them.
+	// turn-end or exit marker ends them.
 	hostBacked           bool
-	hostExited           bool
+	hostFinished         bool
 	receivedClaudeOutput bool
 }
 
@@ -209,7 +209,7 @@ func newTail(rt *core.Runtime, sessionID, worktreeID, outputFile string, pid int
 
 // tailOutput tails a run log that a detached Claude CLI (or the Claude
 // host) appends to and emits chat events as lines arrive. It returns on the
-// final result (the host exit marker for host-backed runs), a blocking tool
+// final result (the host turn-end or exit marker for host-backed runs), a blocking tool
 // (AskUserQuestion, ExitPlanMode: the process is killed), cancel, process
 // death, or the startup timeout.
 func tailOutput(rt *core.Runtime, sessionID, worktreeID, outputFile string, pid int) (response, error) {
@@ -244,7 +244,7 @@ func tailOutput(rt *core.Runtime, sessionID, worktreeID, outputFile string, pid 
 		t.expireMonitors()
 		t.setMonitorWait(t.waitingMonitors())
 
-		if t.hostExited {
+		if t.hostFinished {
 			if !t.sawFinalResult {
 				// Claude exited without a result: same as a dead process.
 				cancelled = true
@@ -554,8 +554,8 @@ func (t *tail) handleLine(line string) bool {
 		return false
 	}
 	switch store.ClaudeHostMarkerType(line) {
-	case store.ClaudeHostExitType:
-		t.hostExited = true
+	case store.ClaudeHostTurnEndType, store.ClaudeHostExitType:
+		t.hostFinished = true
 		return false
 	case store.ClaudeHostStartType:
 		t.hostBacked = true

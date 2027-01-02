@@ -47,6 +47,7 @@ import {
   type InlineQuestion,
 } from './inline-question-utils'
 import { InlineQuestionOptions } from './InlineQuestionOptions'
+import { PICK_FOOTER_CLASS, PickNoteInput, usePickNote } from './PickNote'
 import {
   PICK_BUTTON_CLASS,
   PICK_GROUP_CLASS,
@@ -123,7 +124,8 @@ async function startParallelTasks(
 
 /**
  * The open work from the recap, grouped by where it runs, and the questions of
- * the same message. One click sends the answers and starts the picked tasks: in
+ * the same message. One click sends the answers and the user's own text, and starts
+ * the picked tasks: in
  * parallel (one sub-session per task, except the tasks of this session), or
  * with "Run in this session" one by one here. Jean starts the sub-sessions itself when
  * it can (`directStart`), and this session gets a message with only its own
@@ -175,6 +177,8 @@ export function ParallelPlanCard({
   const [partAgents, setPartAgents] = useState<Record<number, AgentChoice>>({})
   /** Labels of the folded groups */
   const [folded, setFolded] = useState<string[]>([])
+  const [note, setNote] = usePickNote(sessionId, [tasks, questions])
+  const ownText = note.trim()
   const [starting, setStarting] = useState(false)
   const disabled = chatDisabled || starting
   const [optionsOpen, setOptionsOpen] = useState(false)
@@ -185,6 +189,7 @@ export function ParallelPlanCard({
     return questions.length > 0 ? (
       <InlineQuestionOptions
         questions={questions}
+        sessionId={sessionId}
         disabled={disabled}
         onSend={onSend}
       />
@@ -289,14 +294,17 @@ export function ParallelPlanCard({
   const delegated = chosen.filter(task => task.delegated)
   const answered = picks.some(selected => selected.length > 0)
   const canStart =
-    delegated.length === 0 ||
-    (backends.includes(worker.backend) &&
-      (!reviewsInSubSessions || backends.includes(reviewer.backend)))
+    !disabled &&
+    (chosen.length > 0 || answered || ownText !== '') &&
+    (delegated.length === 0 ||
+      (backends.includes(worker.backend) &&
+        (!reviewsInSubSessions || backends.includes(reviewer.backend))))
 
   /** `here`: this session does all picked tasks, without sub-agents */
   const send = async (here = false) => {
     const work = {
       answer: answered ? inlineQuestionsAnswer(questions, picks) : '',
+      note: ownText,
       unanswered: questions.length > 0 && !answered,
       parallel: here ? [] : delegated,
       own: chosen
@@ -334,6 +342,7 @@ export function ParallelPlanCard({
         setStarting(false)
       }
     }
+    setNote('')
     onSend(planMessage(work))
   }
 
@@ -515,114 +524,118 @@ export function ParallelPlanCard({
           </div>
         )
       })}
-      <div className="flex items-center justify-end gap-1 px-4 py-2.5">
-        {delegated.length > 0 && (
-          <PickerPopover
-            open={optionsOpen}
-            onOpenChange={setOptionsOpen}
-            title="Sub-agent options"
-            description="Model of the sub-agents and review of the results."
-            fullHeight={false}
-            align="end"
-            className="w-auto max-w-[calc(100vw-1rem)] px-3.5 py-2"
-            trigger={
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Sub-agent options"
-                className="h-8 w-7 text-muted-foreground"
-                disabled={disabled}
-              >
-                <MoreHorizontal />
-              </Button>
-            }
-          >
-            <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-6 gap-y-1 text-sm max-md:gap-y-0 max-md:px-4 max-md:pt-1 max-md:text-base">
-              <span className="text-muted-foreground">Sub-agents</span>
-              {agentPicker(worker, setPicked, {
-                triggerClassName: OPTION_TRIGGER_CLASS,
-              })}
-              <span className="text-muted-foreground">Review</span>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    className={cn(
-                      'flex h-8 items-center gap-1.5 text-sm font-medium disabled:pointer-events-none disabled:opacity-50',
-                      OPTION_TRIGGER_CLASS
-                    )}
-                  >
-                    {reviewMode?.label}
-                    <ChevronDown className="size-3.5 opacity-50" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuRadioGroup
-                    value={reviewMode?.value}
-                    onValueChange={value =>
-                      setPickedMode(value as ParallelReviewMode)
-                    }
-                  >
-                    {PARALLEL_REVIEW_MODES.map(
-                      ({ value, label, description }) => (
-                        <DropdownMenuRadioItem key={value} value={value}>
-                          {label}
-                          <span className="ml-auto pl-4 text-xs text-muted-foreground">
-                            {description}
-                          </span>
-                        </DropdownMenuRadioItem>
-                      )
-                    )}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              {reviewsInSubSessions && (
-                <>
-                  <span className="text-muted-foreground">Reviewers</span>
-                  {agentPicker(reviewer, setPickedReviewer, {
-                    triggerClassName: OPTION_TRIGGER_CLASS,
-                  })}
-                </>
-              )}
-            </div>
-          </PickerPopover>
-        )}
-        <ButtonGroup>
-          <Button
-            size="sm"
-            disabled={
-              disabled || !canStart || (chosen.length === 0 && !answered)
-            }
-            onClick={() => send()}
-          >
-            {chosen.length === 0
-              ? 'Send answer'
-              : `Start ${plural(chosen.length, 'task')}`}
-          </Button>
+      <div className={PICK_FOOTER_CLASS}>
+        <PickNoteInput
+          value={note}
+          disabled={disabled}
+          onChange={setNote}
+          onSubmit={() => canStart && send()}
+        />
+        <div className="flex shrink-0 items-center justify-end gap-1">
           {delegated.length > 0 && (
-            <>
-              <ButtonGroupSeparator className="bg-background" />
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    size="sm"
-                    aria-label="More ways to start"
-                    className="px-1.5"
-                    disabled={disabled}
-                  >
-                    <ChevronDown className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={() => send(true)}>
-                    Run in this session
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </>
+            <PickerPopover
+              open={optionsOpen}
+              onOpenChange={setOptionsOpen}
+              title="Sub-agent options"
+              description="Model of the sub-agents and review of the results."
+              fullHeight={false}
+              align="end"
+              className="w-auto max-w-[calc(100vw-1rem)] px-3.5 py-2"
+              trigger={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Sub-agent options"
+                  className="h-8 w-7 text-muted-foreground"
+                  disabled={disabled}
+                >
+                  <MoreHorizontal />
+                </Button>
+              }
+            >
+              <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-6 gap-y-1 text-sm max-md:gap-y-0 max-md:px-4 max-md:pt-1 max-md:text-base">
+                <span className="text-muted-foreground">Sub-agents</span>
+                {agentPicker(worker, setPicked, {
+                  triggerClassName: OPTION_TRIGGER_CLASS,
+                })}
+                <span className="text-muted-foreground">Review</span>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      className={cn(
+                        'flex h-8 items-center gap-1.5 text-sm font-medium disabled:pointer-events-none disabled:opacity-50',
+                        OPTION_TRIGGER_CLASS
+                      )}
+                    >
+                      {reviewMode?.label}
+                      <ChevronDown className="size-3.5 opacity-50" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuRadioGroup
+                      value={reviewMode?.value}
+                      onValueChange={value =>
+                        setPickedMode(value as ParallelReviewMode)
+                      }
+                    >
+                      {PARALLEL_REVIEW_MODES.map(
+                        ({ value, label, description }) => (
+                          <DropdownMenuRadioItem key={value} value={value}>
+                            {label}
+                            <span className="ml-auto pl-4 text-xs text-muted-foreground">
+                              {description}
+                            </span>
+                          </DropdownMenuRadioItem>
+                        )
+                      )}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                {reviewsInSubSessions && (
+                  <>
+                    <span className="text-muted-foreground">Reviewers</span>
+                    {agentPicker(reviewer, setPickedReviewer, {
+                      triggerClassName: OPTION_TRIGGER_CLASS,
+                    })}
+                  </>
+                )}
+              </div>
+            </PickerPopover>
           )}
-        </ButtonGroup>
+          <ButtonGroup>
+            <Button size="sm" disabled={!canStart} onClick={() => send()}>
+              {chosen.length === 0
+                ? ownText
+                  ? 'Send'
+                  : 'Send answer'
+                : `Start ${plural(chosen.length, 'task')}`}
+            </Button>
+            {delegated.length > 0 && (
+              <>
+                <ButtonGroupSeparator className="bg-background" />
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      size="sm"
+                      aria-label="More ways to start"
+                      className="px-1.5"
+                      disabled={disabled}
+                    >
+                      <ChevronDown className="size-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={() => send(true)}>
+                      Run in this session
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </>
+            )}
+          </ButtonGroup>
+        </div>
       </div>
     </PickPanel>
   )

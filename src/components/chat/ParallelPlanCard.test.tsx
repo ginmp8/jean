@@ -301,6 +301,36 @@ describe('ParallelPlanCard', () => {
     })
   })
 
+  describe('with own text', () => {
+    const type = (value: string) =>
+      fireEvent.change(screen.getByRole('textbox'), { target: { value } })
+
+    it('lets the session apply it to the picked tasks', () => {
+      state.invoke.mockReset()
+      const onSend = renderCard(undefined, [
+        task('F1: fix a. Files: a.go'),
+        task('F2: fix b. Files: b.go', { picked: false }),
+      ])
+      type('Use tabs.')
+      fireEvent.click(screen.getByRole('button', { name: 'Start 1 task' }))
+      expect(state.invoke).not.toHaveBeenCalled()
+      const message = onSend.mock.calls[0]?.[0]
+      expect(message).toMatch(
+        /^Use tabs\.\n[\s\S]*in parallel:\n\n1\. F1: fix a\. Files: a\.go\n/
+      )
+      expect(message).toContain('unless my instructions ask for them:\n\n- F2')
+    })
+
+    it('sends it without a task', () => {
+      const onSend = renderCard(undefined, [
+        task('F1: fix a', { picked: false }),
+      ])
+      type('Explain F1 first.')
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+      expect(onSend.mock.calls[0]?.[0]).toMatch(/^Explain F1 first\.\n\nDo not/)
+    })
+  })
+
   describe('with a question', () => {
     const question = { question: 'Mode?', options: ['Hash', 'Full'] }
     const pick = (name: RegExp) =>

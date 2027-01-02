@@ -169,6 +169,38 @@ func TestFinalizeRecordsTurnChangesAndIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestBackgroundFinalizeIsCompleteForTheNextReader(t *testing.T) {
+	f := newCkptFixture(t)
+	cp := f.create("s1", "first")
+	f.write("turn.txt", "one\n")
+	FinalizeCheckpointInBackground(f.rt, "wt-1", cp.ID)
+	// The next turn starts at once and changes more files.
+	f.create("s1", "second")
+	f.write("later.txt", "two\n")
+
+	for _, got := range ckptDecode[[]AiCheckpoint](t, f.mustCall("list_ai_checkpoints", `{"worktreeId":"wt-1"}`)) {
+		if got.ID != cp.ID {
+			continue
+		}
+		if got.Status != CheckpointFinalized || len(got.FilesChanged) != 1 || got.FilesChanged[0].Path != "turn.txt" {
+			t.Fatalf("%+v", got)
+		}
+		return
+	}
+	t.Fatal("checkpoint not listed")
+}
+
+func TestCaptureWorksWhileGitLocksTheIndex(t *testing.T) {
+	f := newCkptFixture(t)
+	f.write(".git/index.lock", "")
+	f.write("new.txt", "x\n")
+	cp := f.create("s1", "go")
+	f.write("new.txt", "y\n")
+	if got := f.finalize(cp.ID); got.EndCommit == nil || len(got.FilesChanged) != 1 {
+		t.Fatalf("%+v", got)
+	}
+}
+
 func TestListGetAndDelete(t *testing.T) {
 	f := newCkptFixture(t)
 	if out := f.mustCall("list_ai_checkpoints", `{"worktreeId":"wt-1"}`); out != "[]" {

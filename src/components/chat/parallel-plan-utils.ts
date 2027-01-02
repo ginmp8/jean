@@ -161,6 +161,8 @@ function reviewSteps(review: ParallelReview): string[] {
 interface PickedWork {
   /** The user's answer to the questions of the same message */
   answer?: string
+  /** The user's own text, for the session and its tasks */
+  note?: string
   /** The message has questions and the user picked no option */
   unanswered?: boolean
   parallel: { task: string; agent: DelegateAgent }[]
@@ -174,16 +176,19 @@ const numbered = (tasks: string[]) =>
   tasks.map((task, index) => `${index + 1}. ${task}`).join('\n')
 
 /** What the user left out, so that the session does not start it. */
-function leftOut({ answer, unanswered, cleared }: PickedWork): string[] {
+function leftOut({ answer, note, unanswered, cleared }: PickedWork): string[] {
   const blocks: string[] = []
   if (unanswered) {
     blocks.push(
-      'I did not answer the questions. Do not do work that is only in their options.'
+      note
+        ? 'I picked no option of the questions. Do not do work that is only in their options, unless my instructions ask for it.'
+        : 'I did not answer the questions. Do not do work that is only in their options.'
     )
   }
+  const unless = [answer && 'answer', note && 'instructions'].filter(Boolean)
   if (cleared.length > 0) {
     blocks.push(
-      `Do not do these tasks now${answer ? ', unless my answer asks for them' : ''}:`,
+      `Do not do these tasks now${unless.length > 0 ? `, unless my ${unless.join(' or ')} ${unless.length === 1 && answer ? 'asks' : 'ask'} for them` : ''}:`,
       cleared.map(task => `- ${splitPart(task).title}`).join('\n')
     )
   }
@@ -210,12 +215,12 @@ export interface ParallelStart {
 
 /**
  * The arguments to start the parts at once, without a turn of the main session.
- * Null when that session must think first: an answer can change the tasks, or a
- * part has no clear list of files. The tasks of this session are not in it: see
+ * Null when that session must think first: an answer or the user's own text can
+ * change the tasks, or a part has no clear list of files. The tasks of this session are not in it: see
  * `ownTasksMessage`.
  */
 export function directStart(work: PickedWork): ParallelStart | null {
-  if (work.answer || work.parallel.length === 0) return null
+  if (work.answer || work.note || work.parallel.length === 0) return null
   const targets: ParallelTarget[] = []
   for (const { task, agent } of work.parallel) {
     const files = partFiles(task)
@@ -266,8 +271,18 @@ export function ownTasksMessage(work: PickedWork): string | null {
  * user left out, so that the session does not start it or do work twice.
  */
 export function planMessage(work: PickedWork): string {
-  const { answer, parallel, own, review } = work
+  const { answer, note, parallel, own, review } = work
   const blocks = answer ? [answer] : []
+  if (note) {
+    blocks.push(
+      note,
+      ...(parallel.length + own.length > 0
+        ? [
+            `The text above is my own instruction. Apply it to the tasks below${parallel.length > 0 ? ' and tell each sub-session the parts of it that it needs' : ''}. If it asks for more work, do that too.`,
+          ]
+        : [])
+    )
+  }
 
   if (parallel.length > 0) {
     const models = parallel.map(({ agent }) => describeAgent(agent))

@@ -11,6 +11,8 @@ Jean automatically snapshots each worktree **before** an agent turn starts so us
 
 ## Multi-session / shared worktree
 
+The end capture hashes the whole worktree (200 to 500 ms in real repositories), so it runs in the background and `chat:done` does not wait for it. `FinalizeCheckpointInBackground` takes the worktree lock before it returns. The next turn and all checkpoint reads wait for that lock.
+
 Checkpoints are stored **per worktree** (not per session). Multiple sessions on the same worktree share one disk tree.
 
 Restore is layered so concurrent sessions do not silently clobber each other:
