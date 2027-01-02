@@ -1,7 +1,8 @@
 /**
  * Sets `data-mod-held` on <html> while ⌘/Ctrl/Alt is held, so `[data-mod-hint]`
  * shortcut hints (see App.css) show only when the user reaches for a shortcut.
- * Sets `data-primary-mod-held` while ⌘/Ctrl is held (the Mod+Enter actions).
+ * Sets `data-primary-mod-held` while ⌘/Ctrl is held (the Mod+Enter actions),
+ * and `data-side-question-held` instead while Shift is held too (Mod+Shift+Enter).
  */
 export function installModifierHints(
   root: HTMLElement = document.documentElement
@@ -9,11 +10,13 @@ export function installModifierHints(
   const sync = (event: KeyboardEvent) => {
     const primary = event.metaKey || event.ctrlKey
     root.toggleAttribute('data-mod-held', primary || event.altKey)
-    root.toggleAttribute('data-primary-mod-held', primary)
+    root.toggleAttribute('data-primary-mod-held', primary && !event.shiftKey)
+    root.toggleAttribute('data-side-question-held', primary && event.shiftKey)
   }
   const clear = () => {
     root.removeAttribute('data-mod-held')
     root.removeAttribute('data-primary-mod-held')
+    root.removeAttribute('data-side-question-held')
   }
 
   window.addEventListener('keydown', sync, true)

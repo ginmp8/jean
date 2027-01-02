@@ -1,4 +1,4 @@
-import { useCallback, type RefObject } from 'react'
+import { useCallback, useRef, type RefObject } from 'react'
 import { generateId } from '@/lib/uuid'
 import { toast } from 'sonner'
 import { invoke } from '@/lib/transport'
@@ -86,6 +86,9 @@ interface UseMessageSendingParams {
     mutateAsync: (args: {
       worktreeId: string
       worktreePath: string
+      name?: string
+      backend?: CliBackend
+      sourceSessionId?: string
     }) => Promise<Session>
   }
   queryClient: QueryClient
@@ -96,6 +99,17 @@ interface UseMessageSendingParams {
 
 const PLAN_TURN_PROMPT =
   'Explore the task and propose a plan. Do not implement changes. Wait for approval before writing code.'
+
+const SIDE_QUESTION_COMMAND = /^\/btw(?:\s+([\s\S]*))?$/
+
+/** Name of a side session until auto-naming finds a better one. */
+function sideQuestionName(question: string): string | undefined {
+  const line = question.split('\n', 1)[0]?.trim() ?? ''
+  const chars = [...line]
+  return chars.length > 40
+    ? `${chars.slice(0, 40).join('').trim()}…`
+    : line || undefined
+}
 
 function rememberedImplementMode(sessionId: string): ExecutionMode {
   const remembered = useChatStore.getState().permissionModes[sessionId]
@@ -187,28 +201,33 @@ export function useMessageSending({
     [preferences?.custom_cli_profiles, preferences?.custom_codex_providers]
   )
 
-  // Helper to send a queued message immediately
+  // Helper to send a queued message immediately, to the open session unless
+  // `target` names another one of this worktree
   const sendMessageNow = useCallback(
-    (queuedMsg: QueuedMessage) => {
-      if (!activeSessionId || !activeWorktreeId || !activeWorktreePath) return
+    (
+      queuedMsg: QueuedMessage,
+      target?: { sessionId: string; includeRecap?: boolean }
+    ) => {
+      const sessionId = target?.sessionId ?? activeSessionId
+      if (!sessionId || !activeWorktreeId || !activeWorktreePath) return
 
       const store = useChatStore.getState()
-      if (store.isSending(activeSessionId)) {
+      if (store.isSending(sessionId)) {
         console.log(
-          `[Send] sendMessageNow ENQUEUING sessionId=${activeSessionId} (session is sending)`
+          `[Send] sendMessageNow ENQUEUING sessionId=${sessionId} (session is sending)`
         )
-        store.enqueueMessage(activeSessionId, queuedMsg)
+        store.enqueueMessage(sessionId, queuedMsg)
         persistEnqueue(
           activeWorktreeId,
           activeWorktreePath,
-          activeSessionId,
+          sessionId,
           queuedMsg
         )
         return
       }
 
       console.log(
-        `[Send] sendMessageNow sessionId=${activeSessionId} worktreeId=${activeWorktreeId}`
+        `[Send] sendMessageNow sessionId=${sessionId} worktreeId=${activeWorktreeId}`
       )
 
       const {
@@ -222,23 +241,23 @@ export function useMessageSending({
         clearStreamingContentBlocks,
       } = useChatStore.getState()
 
-      clearStreamingContent(activeSessionId)
-      clearToolCalls(activeSessionId)
-      clearStreamingContentBlocks(activeSessionId)
+      clearStreamingContent(sessionId)
+      clearToolCalls(sessionId)
+      clearStreamingContentBlocks(sessionId)
 
-      setLastSentMessage(activeSessionId, queuedMsg.message)
-      setError(activeSessionId, null)
+      setLastSentMessage(sessionId, queuedMsg.message)
+      setError(sessionId, null)
       // NOTE: addSendingSession is called in onMutate (chat.ts) so it batches
       // with the optimistic user message in a single React render pass.
       queryClient.invalidateQueries({
         queryKey: chatQueryKeys.sessions(activeWorktreeId),
       })
       if (queuedMsg.executionMode) {
-        setExecutingMode(activeSessionId, queuedMsg.executionMode)
+        setExecutingMode(sessionId, queuedMsg.executionMode)
       }
-      if (queuedMsg.model) setSelectedModel(activeSessionId, queuedMsg.model)
+      if (queuedMsg.model) setSelectedModel(sessionId, queuedMsg.model)
 
-      const sessionApprovedTools = getApprovedTools(activeSessionId)
+      const sessionApprovedTools = getApprovedTools(sessionId)
       const mergedAllowedTools = [
         ...GIT_ALLOWED_TOOLS,
         ...(sessionApprovedTools.length > 0 ? sessionApprovedTools : []),
@@ -254,7 +273,7 @@ export function useMessageSending({
 
       sendMessage.mutate(
         {
-          sessionId: activeSessionId,
+          sessionId,
           worktreeId: activeWorktreeId,
           worktreePath: activeWorktreePath,
           message: fullMessage,
@@ -271,6 +290,7 @@ export function useMessageSending({
           aiLanguage: preferences?.ai_language,
           allowedTools,
           backend: queuedMsg.backend,
+          includeRecap: target?.includeRecap,
         },
         {
           onSettled: () => {
@@ -334,6 +354,9 @@ export function useMessageSending({
     ]
   )
 
+  // One side session per press, also when its creation is slow
+  const askingSideQuestionRef = useRef(false)
+
   // Form submit handler
   const handleSubmit = useCallback(
     async (
@@ -342,6 +365,8 @@ export function useMessageSending({
         forceSteer?: boolean
         /** Queue even when auto-steer is enabled (primary modifier held). */
         forceQueue?: boolean
+        /** Ask in a new linked session, also while this one works. */
+        sideQuestion?: boolean
         /**
          * Runs after the input is captured and cleared, before the message is
          * sent. Session/worktree targets are captured at call time, so the send
@@ -472,6 +497,90 @@ export function useMessageSending({
         return
       }
 
+      const buildQueuedMessage = (
+        text: string,
+        executionMode: ExecutionMode
+      ): QueuedMessage => ({
+        id: generateId(),
+        message: text,
+        pendingImages: images,
+        pendingFiles: files,
+        pendingSkills: skills,
+        pendingTextFiles: textFiles,
+        model: selectedModelRef.current,
+        provider: selectedProviderRef.current,
+        executionMode,
+        thinkingLevel: selectedThinkingLevelRef.current,
+        effortLevel: usesEffortFor(
+          selectedBackendRef.current,
+          selectedModelRef.current
+        )
+          ? selectedEffortLevelRef.current
+          : undefined,
+        mcpConfig: buildMcpConfigJson(
+          mcpServersDataRef.current ?? [],
+          enabledMcpServersRef.current,
+          selectedBackendRef.current
+        ),
+        backend: selectedBackendRef.current,
+        queuedAt: Date.now(),
+      })
+      const hasAttachments =
+        images.length > 0 ||
+        files.length > 0 ||
+        textFiles.length > 0 ||
+        skills.length > 0
+
+      // Side question (/btw or Mod+Shift+Enter): a linked session that knows
+      // this one (Go: sidequestion.go) answers it. This session is not touched.
+      const sideCommand = textMessage.match(SIDE_QUESTION_COMMAND)
+      if (options?.sideQuestion || sideCommand) {
+        const question = sideCommand
+          ? (sideCommand[1] ?? '').trim()
+          : textMessage
+        if (!question && !hasAttachments) {
+          toast.message('Write a question after /btw')
+          return
+        }
+        if (askingSideQuestionRef.current) return
+        askingSideQuestionRef.current = true
+        try {
+          const prompt = buildQueuedMessage(question, 'plan')
+          const side = await createSession.mutateAsync({
+            worktreeId: activeWorktreeId,
+            worktreePath: activeWorktreePath,
+            name: sideQuestionName(question),
+            backend: prompt.backend,
+            sourceSessionId: activeSessionId,
+          })
+          clearInputDraft(activeSessionId)
+          clearPendingImages(activeSessionId)
+          clearPendingFiles(activeSessionId)
+          clearPendingSkills(activeSessionId)
+          clearPendingTextFiles(activeSessionId)
+          clearChatInputState()
+
+          const store = useChatStore.getState()
+          store.copySessionSettings(activeSessionId, side.id)
+          store.setExecutionMode(side.id, 'plan')
+          if (hasAttachments) {
+            store.setLastSentAttachments(side.id, {
+              images,
+              files,
+              textFiles,
+              skills,
+            })
+          }
+          store.setActiveSession(activeWorktreeId, side.id)
+          sendMessageNow(prompt, { sessionId: side.id, includeRecap: false })
+        } catch {
+          // useCreateSession shows the error. The draft stays in the composer.
+        } finally {
+          askingSideQuestionRef.current = false
+        }
+        return
+      }
+
       let message = textMessage
       let startedCodexGoalTurn = false
       // Intercept Codex /goal slash. /goal alone and /goal clear are
@@ -571,11 +680,6 @@ export function useMessageSending({
       if (workflowMatch) {
         const command = workflowMatch[1]
         const arg = (workflowMatch[2] ?? '').trim()
-        const hasAttachments =
-          images.length > 0 ||
-          files.length > 0 ||
-          textFiles.length > 0 ||
-          skills.length > 0
         const nextMode: ExecutionMode =
           command === 'plan' ? 'plan' : rememberedImplementMode(activeSessionId)
         setExecutionMode(activeSessionId, nextMode)
@@ -647,12 +751,7 @@ export function useMessageSending({
         }
       }
 
-      if (
-        images.length > 0 ||
-        files.length > 0 ||
-        textFiles.length > 0 ||
-        skills.length > 0
-      ) {
+      if (hasAttachments) {
         useChatStore.getState().setLastSentAttachments(activeSessionId, {
           images,
           files,
@@ -675,35 +774,10 @@ export function useMessageSending({
       setQuestionsSkipped(activeSessionId, false)
       setWaitingForInput(activeSessionId, false)
 
-      const mode = executionModeRef.current
-      const thinkingLvl = selectedThinkingLevelRef.current
-      const selectedBackend = selectedBackendRef.current
-      const usesEffortLevel = usesEffortFor(
-        selectedBackend,
-        selectedModelRef.current
-      )
-      const queuedMessage: QueuedMessage = {
-        id: generateId(),
+      const queuedMessage = buildQueuedMessage(
         message,
-        pendingImages: images,
-        pendingFiles: files,
-        pendingSkills: skills,
-        pendingTextFiles: textFiles,
-        model: selectedModelRef.current,
-        provider: selectedProviderRef.current,
-        executionMode: mode,
-        thinkingLevel: thinkingLvl,
-        effortLevel: usesEffortLevel
-          ? selectedEffortLevelRef.current
-          : undefined,
-        mcpConfig: buildMcpConfigJson(
-          mcpServersDataRef.current ?? [],
-          enabledMcpServersRef.current,
-          selectedBackendRef.current
-        ),
-        backend: selectedBackend,
-        queuedAt: Date.now(),
-      }
+        executionModeRef.current
+      )
 
       if (options?.beforeSend) {
         try {
@@ -727,11 +801,6 @@ export function useMessageSending({
         // buildMessageWithRefs, so text-only steer backends (Grok/Pi/OpenCode/Claude)
         // can carry them. Codex additionally gets structured attachment input.
         // Steer failures (turn ended / not started yet) fall back to queue.
-        const hasAttachments =
-          images.length > 0 ||
-          files.length > 0 ||
-          textFiles.length > 0 ||
-          skills.length > 0
         const backend = selectedBackendRef.current
         if (
           isSteerCapableBackend(backend, preferences) &&
@@ -814,6 +883,7 @@ export function useMessageSending({
       backendsLoading,
       clearInputDraft,
       clearChatInputState,
+      createSession,
       installedBackends,
       markAtBottom,
       preferences,

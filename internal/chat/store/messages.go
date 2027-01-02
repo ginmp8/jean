@@ -227,7 +227,11 @@ func LoadSessionMessagesWindow(rt *core.Runtime, sessionID string, limit, before
 		messages = append(messages, userMessageFromRun(sessionID, run))
 		// Running logs hold partial output that reloads can show.
 		if run.RendersAssistantMessage() || withArtifacts[i] {
-			messages = append(messages, assistantMessageForRun(rt, sessionID, metadata.Backend, run))
+			msg := assistantMessageForRun(rt, sessionID, metadata.Backend, run)
+			if planIsAnswer(metadata, run) {
+				PlanAsAnswer(&msg)
+			}
+			messages = append(messages, msg)
 		}
 	}
 	return model.LoadedMessages{

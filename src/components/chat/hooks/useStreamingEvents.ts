@@ -1323,10 +1323,14 @@ export default function useStreamingEvents({
 
       // Check for unanswered blocking tools BEFORE clearing state
       // This determines whether to show "waiting" status in the UI
+      // The plan of a side question is its answer and waits for nobody.
+      const isSideQuestion = !!queryClient.getQueryData<Session>(
+        chatQueryKeys.session(sessionId)
+      )?.delegated_by?.side_question
       const hasUnansweredBlockingTool = effectiveToolCalls?.some(
         tc =>
           (isAskUserQuestion(tc) ||
-            isPlanToolCall(tc) ||
+            (isPlanToolCall(tc) && !isSideQuestion) ||
             tc.name === 'question') &&
           !isQuestionAnswered(sessionId, tc.id)
       )

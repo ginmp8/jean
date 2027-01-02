@@ -22,6 +22,7 @@ import {
   isChatComposerTarget,
   isPlainSessionTerminalFocused,
   shouldAllowKeybindingThroughOpenOverlay,
+  isSideQuestionShortcut,
   shouldLetChatInputHandleAction,
   shouldLetPlanDialogHandleAction,
   switchActiveTerminalTabByIndexForShortcut,
@@ -48,6 +49,24 @@ describe('isChatComposerTarget', () => {
     expect(isChatComposerTarget(composer)).toBe(true)
     expect(isChatComposerTarget(other)).toBe(false)
     expect(isChatComposerTarget(null)).toBe(false)
+  })
+})
+
+describe('isSideQuestionShortcut', () => {
+  it('takes Mod+Shift+Enter from plan approval only when the composer has text', () => {
+    const composer = document.createElement('textarea')
+    composer.setAttribute('data-chat-input', '')
+    expect(isSideQuestionShortcut('mod+shift+enter', composer, false)).toBe(
+      false
+    )
+    composer.value = 'why?'
+    expect(isSideQuestionShortcut('mod+shift+enter', composer, false)).toBe(
+      true
+    )
+    expect(isSideQuestionShortcut('mod+enter', composer, false)).toBe(false)
+    expect(isSideQuestionShortcut('mod+shift+enter', composer, true)).toBe(
+      false
+    )
   })
 })
 

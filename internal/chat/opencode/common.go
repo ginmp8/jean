@@ -15,6 +15,7 @@ import (
 	"github.com/coollabsio/jean/internal/chat/registry"
 	"github.com/coollabsio/jean/internal/chat/store"
 	"github.com/coollabsio/jean/internal/core"
+	"github.com/coollabsio/jean/internal/jeanmcp"
 	"github.com/coollabsio/jean/internal/opencodeserver"
 )
 
@@ -331,7 +332,7 @@ func permissionRulesForMode(mode string) []permissionRule {
 		if mode == "build" {
 			edit = "allow"
 		}
-		return []permissionRule{
+		rules := []permissionRule{
 			{Permission: "*", Pattern: "*", Action: catchAll},
 			{Permission: "read", Pattern: "*", Action: "allow"},
 			{Permission: "read", Pattern: "*.env", Action: "ask"},
@@ -346,18 +347,30 @@ func permissionRulesForMode(mode string) []permissionRule {
 			{Permission: "edit", Pattern: "*", Action: edit},
 			{Permission: "external_directory", Pattern: "*", Action: "ask"},
 		}
+		if mode == "plan" {
+			// A side question or a sub-session reads the session it is about.
+			rules = append(rules, permissionRule{Permission: readSessionTool(), Pattern: "*", Action: "allow"})
+		}
+		return rules
 	}
 	return nil
 }
 
+// readSessionTool is OpenCode's name (<server>_<tool>) of the Jean MCP tool
+// that reads the history of a session.
+func readSessionTool() string {
+	return jeanmcp.CurrentMode().ServerName() + "_read_session_messages"
+}
+
 // oneShotPermissionRules is the plan ruleset for a request with no UI: what
-// plan mode would ask is denied, because nobody can answer. The plan agent
+// plan mode would ask is denied, because nobody can answer, and it reads no
+// other session. The plan agent
 // alone still allows the shell. StructuredOutput is the 1.x tool that
 // returns the JSON schema answer.
 func oneShotPermissionRules() []permissionRule {
 	rules := permissionRulesForMode("plan")
 	for i := range rules {
-		if rules[i].Action == "ask" {
+		if rules[i].Action == "ask" || rules[i].Permission == readSessionTool() {
 			rules[i].Action = "deny"
 		}
 	}

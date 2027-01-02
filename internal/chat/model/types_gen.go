@@ -1088,6 +1088,10 @@ type SessionDelegation struct {
 	// What the lead must do with the results, when the user started the child
 	// and the lead did not. The update that carries the last result has it.
 	Note string `json:"note,omitempty"`
+	// The user asked this session a question next to the origin. It reports
+	// to nobody: the link is never armed, and gives its conversations the
+	// history of the origin.
+	SideQuestion bool `json:"side_question,omitempty"`
 	// End of the last armed run. Stays until a lead update carried it.
 	Outcome *DelegationOutcome `json:"outcome,omitempty"`
 }
@@ -1108,6 +1112,7 @@ func (x *SessionDelegation) UnmarshalJSON(data []byte) error {
 		decodeField(obj, fieldSpec{key: "read_only", alias: "", required: false, option: false, nullOK: false}, &x.ReadOnly),
 		decodeField(obj, fieldSpec{key: "stopped", alias: "", required: false, option: false, nullOK: false}, &x.Stopped),
 		decodeField(obj, fieldSpec{key: "note", alias: "", required: false, option: false, nullOK: false}, &x.Note),
+		decodeField(obj, fieldSpec{key: "side_question", alias: "", required: false, option: false, nullOK: false}, &x.SideQuestion),
 		decodeField(obj, fieldSpec{key: "outcome", alias: "", required: false, option: true, nullOK: false}, &x.Outcome),
 	)
 }
@@ -1143,6 +1148,7 @@ type SessionDelegatedBy struct {
 	OriginSessionID  string             `json:"origin_session_id"`
 	OriginWorktreeID string             `json:"origin_worktree_id"`
 	OriginName       *string            `json:"origin_name,omitempty"`
+	SideQuestion     bool               `json:"side_question,omitempty"`
 	Outcome          *DelegationOutcome `json:"outcome,omitempty"`
 }
 
@@ -1157,6 +1163,7 @@ func (x *SessionDelegatedBy) UnmarshalJSON(data []byte) error {
 		decodeField(obj, fieldSpec{key: "origin_session_id", alias: "", required: true, option: false, nullOK: false}, &x.OriginSessionID),
 		decodeField(obj, fieldSpec{key: "origin_worktree_id", alias: "", required: true, option: false, nullOK: false}, &x.OriginWorktreeID),
 		decodeField(obj, fieldSpec{key: "origin_name", alias: "", required: false, option: true, nullOK: false}, &x.OriginName),
+		decodeField(obj, fieldSpec{key: "side_question", alias: "", required: false, option: false, nullOK: false}, &x.SideQuestion),
 		decodeField(obj, fieldSpec{key: "outcome", alias: "", required: false, option: true, nullOK: false}, &x.Outcome),
 	)
 }

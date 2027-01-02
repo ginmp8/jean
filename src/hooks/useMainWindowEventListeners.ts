@@ -117,6 +117,24 @@ export function isChatComposerTarget(target: EventTarget | null): boolean {
   )
 }
 
+/**
+ * Mod+Shift+Enter in a composer with text asks a side question. An empty
+ * composer leaves the key to its keybinding (approve plan in a new session).
+ */
+export function isSideQuestionShortcut(
+  shortcut: string,
+  target: EventTarget | null,
+  planDialogOpen: boolean
+): boolean {
+  return (
+    shortcut === 'mod+shift+enter' &&
+    !planDialogOpen &&
+    isChatComposerTarget(target) &&
+    target instanceof HTMLTextAreaElement &&
+    target.value.trim() !== ''
+  )
+}
+
 export function shouldLetChatInputHandleAction(
   action: KeybindingAction,
   target: EventTarget | null,
@@ -1122,6 +1140,16 @@ export function useMainWindowEventListeners() {
         matchedAction &&
         shouldLetChatInputHandleAction(
           matchedAction,
+          e.target,
+          useUIStore.getState().planDialogOpen
+        )
+      ) {
+        return
+      }
+
+      if (
+        isSideQuestionShortcut(
+          shortcut,
           e.target,
           useUIStore.getState().planDialogOpen
         )

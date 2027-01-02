@@ -51,6 +51,25 @@ describe('SendCancelButton', () => {
     )
   })
 
+  it.each([false, true])(
+    'asks a side question on a Mod+Shift click (session works: %s)',
+    isSending => {
+      const onSideQuestion = vi.fn()
+      const { container } = render(
+        <SendCancelButton
+          isSending={isSending}
+          canSend
+          onCancel={vi.fn()}
+          onSideQuestion={onSideQuestion}
+        />
+      )
+      const button = container.querySelector('button[type=submit]')
+      expect(button).toHaveTextContent('Ask on the side')
+      if (button) fireEvent.click(button, { metaKey: true, shiftKey: true })
+      expect(onSideQuestion).toHaveBeenCalledTimes(1)
+    }
+  )
+
   it('does not offer the background send on mobile', () => {
     runtime.isMobile = true
     const { container } = render(

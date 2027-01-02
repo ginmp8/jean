@@ -324,3 +324,23 @@ func TestCanonicalSortsKeys(t *testing.T) {
 		t.Fatalf("got %s", out)
 	}
 }
+
+// Claude blocks a tool without readOnlyHint in plan mode. A session in plan
+// mode must read other sessions, and must not change anything.
+func TestReadOnlyHints(t *testing.T) {
+	hints := map[string]bool{}
+	for _, tool := range toolRegistry() {
+		tool := tool.(map[string]any)
+		annotations, _ := tool["annotations"].(map[string]any)
+		hints[tool["name"].(string)], _ = annotations["readOnlyHint"].(bool)
+	}
+	for name, want := range map[string]bool{
+		"read_session_messages": true, "search_session_messages": true, "get_worktree_diff": true,
+		"send_chat_message": false, "delegate_task": false, "create_commit": false, "delete_session": false,
+		"get_secret": false, "start_run_environment": false,
+	} {
+		if hints[name] != want {
+			t.Errorf("%s: readOnlyHint = %v, want %v", name, hints[name], want)
+		}
+	}
+}

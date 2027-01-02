@@ -1,5 +1,6 @@
 import { memo, useCallback, useMemo, useState } from 'react'
 import { ChevronRight, FolderGit2, GitFork, X } from '@/components/icons/reicon'
+import { isUnreadSession } from '@/components/unread/unread-utils'
 import { Badge } from '@/components/ui/badge'
 import {
   Collapsible,
@@ -139,11 +140,12 @@ function isLive(card: SessionCardData): boolean {
   return statusConfig[card.status].indicatorStatus === 'running'
 }
 
-function isFinishedCard(card: SessionCardData): boolean {
-  return (
-    card.session.delegated_by?.outcome?.status === 'done' &&
-    !isSessionBusy(card.status)
-  )
+/** A side question has no outcome: it is finished when the user saw the answer. */
+function isFinishedCard({ session, status }: SessionCardData): boolean {
+  if (isSessionBusy(status)) return false
+  return session.delegated_by?.side_question
+    ? session.last_run_status === 'completed' && !isUnreadSession(session)
+    : session.delegated_by?.outcome?.status === 'done'
 }
 
 /** Failed, crashed, or cancelled, and not back at work. */
@@ -456,6 +458,9 @@ const LinkedSessionRow = memo(function LinkedSessionRow({
       >
         {session.name}
       </span>
+      {session.delegated_by?.side_question && (
+        <span className="shrink-0 text-muted-foreground">btw</span>
+      )}
       {worktree && (
         <span className="flex min-w-0 items-center gap-1 text-muted-foreground">
           <FolderGit2 className="size-3 shrink-0" aria-hidden />

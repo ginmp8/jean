@@ -27,6 +27,20 @@ describe('installModifierHints', () => {
     expect(root.hasAttribute('data-primary-mod-held')).toBe(false)
   })
 
+  it('shows the side question instead of the Mod+Enter action with Shift', () => {
+    uninstall = installModifierHints()
+    const root = document.documentElement
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Shift',
+        ctrlKey: true,
+        shiftKey: true,
+      })
+    )
+    expect(root.hasAttribute('data-side-question-held')).toBe(true)
+    expect(root.hasAttribute('data-primary-mod-held')).toBe(false)
+  })
+
   it('marks the primary modifier only for ⌘/Ctrl, not Alt', () => {
     uninstall = installModifierHints()
     const root = document.documentElement

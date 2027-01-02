@@ -1892,6 +1892,11 @@ const ChatWindowContent = memo(function ChatWindowContent({
     [handleSubmit]
   )
 
+  const handleSideQuestion = useCallback(
+    () => handleSubmit(undefined, { sideQuestion: true }),
+    [handleSubmit]
+  )
+
   const handleCheckGitHubIssues = useCallback(() => {
     if (
       routeCurrentSessionMagicPrompt(activeSessionId, CHECK_ISSUES_PROMPT) !==
@@ -3628,6 +3633,7 @@ const ChatWindowContent = memo(function ChatWindowContent({
                                         onCancel={handleCancel}
                                         onSteer={handleSteer}
                                         onQueue={handleQueue}
+                                        onSideQuestion={handleSideQuestion}
                                       />
                                     </div>
                                   ) : (
@@ -3780,6 +3786,7 @@ const ChatWindowContent = memo(function ChatWindowContent({
                                         )}
                                         onSteer={handleSteer}
                                         onQueue={handleQueue}
+                                        onSideQuestion={handleSideQuestion}
                                         queuedMessageCount={
                                           currentQueuedMessages.length
                                         }

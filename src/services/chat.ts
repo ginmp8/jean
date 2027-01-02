@@ -1113,10 +1113,13 @@ export function useCreateSession() {
       terminalCommandArgs,
       terminalLabel,
       nativeSessionId,
+      sourceSessionId,
     }: {
       worktreeId: string
       worktreePath: string
       name?: string
+      /** Makes a side question of this session: linked, with its settings. */
+      sourceSessionId?: string
       backend?: NonNullable<Session['backend']>
       primarySurface?: Session['primary_surface']
       terminalCommand?: string | null
@@ -1139,6 +1142,7 @@ export function useCreateSession() {
         terminalCommandArgs,
         terminalLabel,
         nativeSessionId,
+        sourceSessionId,
       })
       logger.info('Session created', { sessionId: session.id })
       return session

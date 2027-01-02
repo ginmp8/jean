@@ -67,6 +67,12 @@ const BUILD_BUILTIN: ClaudeCommand = {
   description: 'Leave Plan mode and continue implementing',
 }
 
+const BTW_BUILTIN: ClaudeCommand = {
+  name: 'btw',
+  path: '<built-in:btw>',
+  description: 'Ask a side question in a linked session',
+}
+
 type ListItem =
   | {
       type: 'command'
@@ -119,16 +125,18 @@ export function SlashPopover({
 
     if (triggerKind !== 'skill' && isAtPromptStart) {
       const jeanBackend = sessionBackend ?? 'claude'
-      fuzzySearchItems([PLAN_BUILTIN, BUILD_BUILTIN], searchQuery, 2).forEach(
-        cmd => {
-          items.push({
-            type: 'command',
-            backend: jeanBackend,
-            data: cmd,
-            groupHeading: 'Jean',
-          })
-        }
-      )
+      fuzzySearchItems(
+        [PLAN_BUILTIN, BUILD_BUILTIN, BTW_BUILTIN],
+        searchQuery,
+        3
+      ).forEach(cmd => {
+        items.push({
+          type: 'command',
+          backend: jeanBackend,
+          data: cmd,
+          groupHeading: 'Jean',
+        })
+      })
     }
 
     if (

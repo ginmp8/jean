@@ -23,6 +23,8 @@ interface SendCancelButtonProps {
   onCancel: () => void
   onSteer?: () => void
   onQueue?: () => void
+  /** Ask the prompt in a linked side session: Mod+Shift+Enter or click. */
+  onSideQuestion?: () => void
 }
 
 export function SendCancelButton({
@@ -35,8 +37,28 @@ export function SendCancelButton({
   onCancel,
   onSteer,
   onQueue,
+  onSideQuestion,
 }: SendCancelButtonProps) {
   const isMobile = useIsMobile()
+
+  // On desktop, holding ⇧⌘/Ctrl+Shift turns the submit button into its
+  // Mod+Shift+Enter action (see App.css).
+  const sideArmable = canSend && !isMobile && !!onSideQuestion
+  const sideShortcut = isClientMacOS
+    ? `⇧${getModifierSymbol()}↵`
+    : `${getModifierSymbol()}+Shift+Enter`
+  const sideLabel = sideArmable && (
+    <span aria-hidden className="send-side-label items-center gap-1.5">
+      <span>Ask on the side</span>
+      <Kbd>{sideShortcut}</Kbd>
+    </span>
+  )
+  const handleSubmitClick = (event: React.MouseEvent) => {
+    if (!sideArmable || !event.shiftKey || !(event.metaKey || event.ctrlKey))
+      return
+    event.preventDefault()
+    onSideQuestion()
+  }
 
   if (isSending) {
     const cancelButton = (
@@ -88,19 +110,27 @@ export function SendCancelButton({
               <button
                 type="submit"
                 aria-label={actionLabel}
+                onClick={handleSubmitClick}
                 className={cn(
                   'flex h-8 items-center justify-center gap-1.5 px-2.5 text-xs font-medium bg-primary text-primary-foreground hover:bg-primary/90',
                   raised,
-                  edgePrimary
+                  edgePrimary,
+                  sideArmable && 'send-side-armable'
                 )}
               >
-                <span>{actionLabel}</span>
-                {!isMobile && (
-                  <Kbd modHint={actionWithModifier}>{actionShortcut}</Kbd>
-                )}
+                <span className="send-label inline-flex items-center gap-1.5">
+                  <span>{actionLabel}</span>
+                  {!isMobile && (
+                    <Kbd modHint={actionWithModifier}>{actionShortcut}</Kbd>
+                  )}
+                </span>
+                {sideLabel}
               </button>
             </TooltipTrigger>
-            <TooltipContent>{actionTooltip}</TooltipContent>
+            <TooltipContent>
+              {actionTooltip}
+              {sideArmable && ` · Ask on the side (${sideShortcut})`}
+            </TooltipContent>
           </Tooltip>
           {showAlternate && (
             <>
@@ -145,6 +175,7 @@ export function SendCancelButton({
         <button
           type="submit"
           disabled={!canSend}
+          onClick={handleSubmitClick}
           className={cn(
             'flex h-8 items-center justify-center px-3 text-xs font-medium transition-colors disabled:pointer-events-none disabled:opacity-50',
             canSend
@@ -154,7 +185,8 @@ export function SendCancelButton({
                   'bg-primary text-primary-foreground hover:bg-primary/90'
                 )
               : 'text-muted-foreground hover:bg-muted/80 hover:text-foreground',
-            backgroundArmable && 'send-background-armable'
+            backgroundArmable && 'send-background-armable',
+            sideArmable && 'send-side-armable'
           )}
         >
           <span className="send-label">Send</span>
@@ -167,12 +199,14 @@ export function SendCancelButton({
               <Kbd>{backgroundShortcut}</Kbd>
             </span>
           )}
+          {sideLabel}
         </button>
       </TooltipTrigger>
       <TooltipContent>
         {isMobile
           ? 'Send message'
           : `Send message (Enter) · Send in background (${backgroundShortcut})`}
+        {sideArmable && ` · Ask on the side (${sideShortcut})`}
       </TooltipContent>
     </Tooltip>
   )

@@ -1,6 +1,9 @@
 [
  {
   "name": "list_projects",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "List all Jean projects (id, name, path, default_branch).",
   "inputSchema": {
    "type": "object",
@@ -94,6 +97,9 @@
  },
  {
   "name": "list_worktrees",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "List all worktrees for a project.",
   "inputSchema": {
    "type": "object",
@@ -110,6 +116,9 @@
  },
  {
   "name": "get_worktree",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "Get a single worktree by id (path, branch, status, etc.).",
   "inputSchema": {
    "type": "object",
@@ -126,6 +135,9 @@
  },
  {
   "name": "get_project_context",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "Get project-level context needed by orchestration agents: project settings, linked projects, default branch/backend, and worktree counts. Does not read arbitrary repo files.",
   "inputSchema": {
    "type": "object",
@@ -142,6 +154,9 @@
  },
  {
   "name": "list_github_issues",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "List GitHub issues for a project. Pass projectId; the server resolves the repo path.",
   "inputSchema": {
    "type": "object",
@@ -167,6 +182,9 @@
  },
  {
   "name": "list_github_prs",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "List GitHub pull requests for a project. Pass projectId; the server resolves the repo path.",
   "inputSchema": {
    "type": "object",
@@ -193,6 +211,9 @@
  },
  {
   "name": "list_security_issues",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "List Dependabot security alerts for a project using the same backend command as the UI. Pass projectId; the server resolves the repo path.",
   "inputSchema": {
    "type": "object",
@@ -220,6 +241,9 @@
  },
  {
   "name": "list_security_advisories",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "List repository security advisories for a project using the same backend command as the UI. Pass projectId; the server resolves the repo path.",
   "inputSchema": {
    "type": "object",
@@ -247,6 +271,9 @@
  },
  {
   "name": "list_linear_issues",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "List Linear issues for a project using the same backend command as the UI. Pass projectId; Linear API config is resolved from project/global settings.",
   "inputSchema": {
    "type": "object",
@@ -480,6 +507,9 @@
  },
  {
   "name": "list_sessions",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "List chat sessions in a worktree without loading full message history. Use before creating a session to avoid duplicates.",
   "inputSchema": {
    "type": "object",
@@ -608,6 +638,9 @@
  },
  {
   "name": "list_models",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "List the installed and enabled backends with their default model and model ids. Use it before delegate_task when you do not know the exact id of a model the user named. Without backend, long lists are cut (omitted counts the rest).",
   "inputSchema": {
    "type": "object",
@@ -796,6 +829,9 @@
  },
  {
   "name": "get_session_status",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "Get whether a Jean session is idle/running/resumable/cancelled/error plus latest run metadata. Use after send_chat_message to poll fire-and-forget work.",
   "inputSchema": {
    "type": "object",
@@ -828,6 +864,9 @@
  },
  {
   "name": "search_session_messages",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "Search message text across non-archived sessions on this Jean server. Use at least 3 characters. Returns matching sessions and snippets, newest first.",
   "inputSchema": {
    "type": "object",
@@ -851,6 +890,9 @@
  },
  {
   "name": "read_session_messages",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "Read a page of session history in chronological order, starting with the latest runs. The default shows the messages, plans and questions, with a count per tool. Set detail to \"full\" only when you need tool inputs and outputs, and then use a small limit: a few runs can be larger than your context. For older runs, pass the previous loaded_run_start_index as beforeRunIndex. Stop at zero. Limit counts runs per page.",
   "inputSchema": {
    "type": "object",
@@ -1000,6 +1042,9 @@
  },
  {
   "name": "get_session_capabilities",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "Describe the session controls supported by a backend, including effort, thinking, execution, and fast-mode behavior.",
   "inputSchema": {
    "type": "object",
@@ -1028,6 +1073,9 @@
  },
  {
   "name": "get_usage",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "Fetch subscription/usage snapshots for Claude, Codex, Grok, and/or OpenCode Go (same data as Jean Settings → Usage). Use to decide whether to switch models when a plan is near limits. Optional backend filters to one provider; omit or pass \"all\" for every available snapshot. opencode is null without an OpenCode Go subscription. Per-backend failures are reported in errors without failing the whole call.",
   "inputSchema": {
    "type": "object",
@@ -1050,6 +1098,9 @@
  },
  {
   "name": "get_subagent_limits",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "Read Jean's global subagent limits per backend (same as Settings → Codex/Claude/Copilot → Max subagents): how many subagents each CLI can run at once. codex: agents.max_threads (Jean default 3). claude: CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, null = Claude default (20). copilot: COPILOT_SUBAGENT_MAX_CONCURRENT, null = Copilot default (set by the plan).",
   "inputSchema": {
    "type": "object",
@@ -1089,6 +1140,9 @@
  },
  {
   "name": "get_worktree_changes",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "Get a bounded summary of a worktree's git changes: porcelain status, ahead/behind counts, diff stats, and changed files. Does not return full diffs.",
   "inputSchema": {
    "type": "object",
@@ -1111,6 +1165,9 @@
  },
  {
   "name": "get_worktree_diff",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "Get a bounded unified git diff for a worktree. diffType is uncommitted (HEAD vs working tree) or branch (origin/base...HEAD). Optional path limits to one pathspec; maxBytes is capped.",
   "inputSchema": {
    "type": "object",
@@ -1144,6 +1201,9 @@
  },
  {
   "name": "get_current_context",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "Return the calling session's context: sessionId, worktreeId, projectId, projectPath, projectName. Use this so the agent knows what 'this project' refers to without guessing.",
   "inputSchema": {
    "type": "object",
@@ -1218,6 +1278,9 @@
  },
  {
   "name": "get_run_environments",
+  "annotations": {
+   "readOnlyHint": true
+  },
   "description": "List Jean Run-command / panel-command dev environments. Returns whether each is running, worktree/base-session identity, startup command, listening/configured ports, and http URL when a port is known. Optional worktreeId or projectId filters. Does not include full-screen CLI session terminals.",
   "inputSchema": {
    "type": "object",

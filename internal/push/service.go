@@ -178,7 +178,7 @@ func sessionLookup(rt *core.Runtime) func(string) sessionInfo {
 		}
 		info := sessionInfo{Name: strings.TrimSpace(m.Name), WorktreeID: m.WorktreeID}
 		info.QueueWillContinue = len(m.QueuedMessages) > 0 && !m.WaitingForInput
-		info.ReportsToLead = m.DelegatedBy != nil && !m.WaitingForInput
+		info.ReportsToLead = m.DelegatedBy.ReportsToOrigin() && !m.WaitingForInput
 		if data, err := projects.LoadProjectsData(rt); err == nil {
 			if w := data.FindWorktree(m.WorktreeID); w != nil {
 				info.Worktree = w.Name

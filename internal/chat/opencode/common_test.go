@@ -56,6 +56,8 @@ func TestPermissionModesOverrideProviderDefaults(t *testing.T) {
 	cases := []struct{ mode, permission, want string }{
 		{"plan", "bash", "deny"},
 		{"plan", "edit", "deny"},
+		{"plan", "jean_send_chat_message", "deny"},
+		{"plan", readSessionTool(), "allow"},
 		{"supervised", "edit", "ask"},
 		{"supervised", "bash", "ask"},
 		{"build", "edit", "allow"},

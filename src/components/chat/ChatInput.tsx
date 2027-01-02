@@ -91,6 +91,7 @@ interface ChatInputProps {
     options?: {
       forceSteer?: boolean
       forceQueue?: boolean
+      sideQuestion?: boolean
       beforeSend?: () => Promise<void>
     }
   ) => void
@@ -562,7 +563,8 @@ export const ChatInput = memo(function ChatInput({
       const modifierActive =
         isSending &&
         isSteerCapableBackend(selectedBackend, steerPreferences) &&
-        (e.metaKey || e.ctrlKey)
+        (e.metaKey || e.ctrlKey) &&
+        !e.shiftKey
       onSteerModifierChange?.(modifierActive)
       const submitOptions = modifierActive
         ? isBackendAutoSteerEnabled(selectedBackend, steerPreferences)
@@ -738,6 +740,18 @@ export const ChatInput = memo(function ChatInput({
             return
           }
         }
+      }
+
+      // Mod+Shift+Enter asks the prompt in a linked side session.
+      if (
+        e.key === 'Enter' &&
+        e.shiftKey &&
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey
+      ) {
+        e.preventDefault()
+        onSubmit(e, { sideQuestion: true })
+        return
       }
 
       // Enter without shift sends the message (on mobile, Enter adds a newline instead)
@@ -1462,14 +1476,10 @@ export const ChatInput = memo(function ChatInput({
       if (
         command.path === '<built-in:goal>' ||
         command.path === '<built-in:plan>' ||
-        command.path === '<built-in:build>'
+        command.path === '<built-in:build>' ||
+        command.path === '<built-in:btw>'
       ) {
-        const literal =
-          command.path === '<built-in:plan>'
-            ? '/plan '
-            : command.path === '<built-in:build>'
-              ? '/build '
-              : '/goal '
+        const literal = `/${command.name} `
         if (inputRef.current) {
           inputRef.current.value = literal
           inputRef.current.setSelectionRange(literal.length, literal.length)

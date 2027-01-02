@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"slices"
 
 	"github.com/coollabsio/jean/internal/chat/backend"
@@ -36,6 +37,9 @@ type CreateSessionArgs struct {
 	NativeSessionID *string `json:"nativeSessionId"`
 	// Background keeps the worktree's active tab.
 	Background bool `json:"background"`
+	// SourceSessionID makes a side question of this session of the same
+	// worktree: a linked sub-session with its settings, in plan mode.
+	SourceSessionID *string `json:"sourceSessionId"`
 }
 
 func (a *CreateSessionArgs) terminal() bool {
@@ -52,12 +56,22 @@ func CreateSession(ctx context.Context, rt *core.Runtime, a CreateSessionArgs) (
 	if err := EnsureWorktreeNotArchived(a.WorktreeID, WorktreeArchivedAt(rt, a.WorktreeID)); err != nil {
 		return model.Session{}, err
 	}
+	var source *model.SessionMetadata
+	if a.SourceSessionID != nil {
+		var err error
+		if source, err = sideQuestionSource(rt, a); err != nil {
+			return model.Session{}, err
+		}
+	}
 
 	var prefs *preferences.AppPreferences
 	if p, err := preferences.Load(rt); err == nil {
 		prefs = &p
 	}
 	backendEnum := resolveCreateBackend(rt, a.WorktreeID, a.Backend, prefs)
+	if source != nil && a.Backend == nil {
+		backendEnum = source.Backend
+	}
 
 	var inheritedModel *string
 	if !a.terminal() {
@@ -90,6 +104,9 @@ func CreateSession(ctx context.Context, rt *core.Runtime, a CreateSessionArgs) (
 		if !a.terminal() {
 			session.SelectedModel = clonePtr(inheritedModel)
 		}
+		if source != nil {
+			copySideQuestionSettings(&session, source)
+		}
 		if !a.Background || index.ActiveSessionID == nil {
 			index.ActiveSessionID = &session.ID
 		}
@@ -98,8 +115,68 @@ func CreateSession(ctx context.Context, rt *core.Runtime, a CreateSessionArgs) (
 	if err != nil {
 		return model.Session{}, err
 	}
+	if source != nil {
+		if created, err = linkSideQuestion(rt, created.ID, source); err != nil {
+			return model.Session{}, err
+		}
+	}
 	store.EmitSessionsCacheInvalidation(rt)
 	return created, nil
+}
+
+// sideQuestionSource is the open chat session that a side question is about.
+func sideQuestionSource(rt *core.Runtime, a CreateSessionArgs) (*model.SessionMetadata, error) {
+	if a.terminal() {
+		return nil, errors.New("A side question needs a chat session")
+	}
+	source, err := store.LoadMetadata(rt, *a.SourceSessionID)
+	if err != nil {
+		return nil, err
+	}
+	if source == nil || source.WorktreeID != a.WorktreeID || source.ArchivedAt != nil {
+		return nil, fmt.Errorf("Session not found: %s", *a.SourceSessionID)
+	}
+	return source, nil
+}
+
+// copySideQuestionSettings takes over what the source runs on. Plan mode keeps
+// the answer from changing files while the source works in the same worktree.
+func copySideQuestionSettings(session *model.Session, source *model.SessionMetadata) {
+	if session.Backend == source.Backend {
+		if source.SelectedModel != nil {
+			session.SelectedModel = clonePtr(source.SelectedModel)
+		}
+		session.SelectedProvider = clonePtr(source.SelectedProvider)
+		session.SelectedThinkingLevel = clonePtr(source.SelectedThinkingLevel)
+		session.SelectedEffortLevel = clonePtr(source.SelectedEffortLevel)
+		session.EnabledMCPServers = slices.Clone(source.EnabledMCPServers)
+		session.DevinLocation = source.DevinLocation
+		session.DevinConfigOverrides = maps.Clone(source.DevinConfigOverrides)
+	}
+	plan := "plan"
+	session.SetExecutionPolicy(&plan)
+}
+
+// linkSideQuestion links the session to its source. The link is not armed, so
+// the source gets no update and does not stop the session.
+func linkSideQuestion(rt *core.Runtime, sessionID string, source *model.SessionMetadata) (model.Session, error) {
+	err := store.WithExistingMetadataMut(rt, sessionID, func(m *model.SessionMetadata) {
+		m.DelegatedBy = &model.SessionDelegation{
+			OriginSessionID: source.ID, OriginWorktreeID: source.WorktreeID,
+			Hop: 1, CreatedAt: core.NowSecs(), SideQuestion: true,
+		}
+	})
+	if err != nil {
+		return model.Session{}, err
+	}
+	metadata, err := store.LoadMetadata(rt, sessionID)
+	if err != nil {
+		return model.Session{}, err
+	}
+	if metadata == nil {
+		return model.Session{}, fmt.Errorf("Session not found: %s", sessionID)
+	}
+	return store.ClientSession(rt, metadata), nil
 }
 
 // resolveCreateBackend: the explicit name, else the project default

@@ -455,6 +455,8 @@ export interface SessionDelegator {
   origin_session_id: string
   origin_worktree_id: string
   origin_name?: string | null
+  /** The user asked it next to the origin. It does not report to the origin. */
+  side_question?: boolean
   /** End of the last run the origin started, once that run ended */
   outcome?: DelegationOutcome | null
 }

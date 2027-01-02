@@ -159,6 +159,7 @@ export const ChatToolbar = memo(function ChatToolbar({
   canSteer,
   onSteer,
   onQueue,
+  onSideQuestion,
   queuedMessageCount,
   availableMcpServers,
   enabledMcpServers,
@@ -765,6 +766,7 @@ export const ChatToolbar = memo(function ChatToolbar({
               onCancel={onCancel}
               onSteer={onSteer}
               onQueue={onQueue}
+              onSideQuestion={onSideQuestion}
             />
           </div>
         </div>

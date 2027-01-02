@@ -906,6 +906,98 @@ describe('useMessageSending beforeSend', () => {
   })
 })
 
+describe('useMessageSending side question', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockInvoke.mockResolvedValue(undefined)
+    resetInstalledBackendsMock()
+    useChatStore.setState({
+      inputDrafts: { 'session-1': 'draft' },
+      pendingImages: {},
+      pendingFiles: {},
+      pendingTextFiles: {},
+      pendingSkills: {},
+      activeSessionIds: { 'worktree-1': 'session-1' },
+      executionModes: { 'session-1': 'yolo' },
+      // The main session works: a side question must not queue or steer.
+      sendingSessionIds: { 'session-1': true },
+      messageQueues: {},
+    })
+  })
+
+  const sideSession = () =>
+    vi.fn(async () => ({ id: 'side-1' }) as unknown as Session)
+
+  it.each([
+    ['/btw', 'works', '/btw why this name?', undefined],
+    ['/btw', 'is idle', '/btw why this name?', undefined],
+    ['the shortcut', 'works', 'why this name?', { sideQuestion: true }],
+    ['the shortcut', 'is idle', 'why this name?', { sideQuestion: true }],
+  ])(
+    'asks in a linked plan-mode session with %s while the main one %s',
+    async (_name, mainState, inputValue, options) => {
+      if (mainState === 'is idle')
+        useChatStore.setState({ sendingSessionIds: {} })
+      const mutateAsync = sideSession()
+      const { result, sendMessage } = renderUseMessageSending({
+        selectedBackend: 'claude',
+        selectedModel: 'claude-opus-5-6',
+        inputValue,
+        createSession: { mutateAsync },
+      })
+      await act(() => result.current.handleSubmit(undefined, options))
+
+      expect(mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sourceSessionId: 'session-1',
+          name: 'why this name?',
+        })
+      )
+      expect(sendMessage.mutate).toHaveBeenCalledTimes(1)
+      expect(sendMessage.mutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sessionId: 'side-1',
+          message: 'why this name?',
+          executionMode: 'plan',
+        }),
+        expect.any(Object)
+      )
+      expect(persistEnqueue).not.toHaveBeenCalled()
+      expect(steerClaudeTurn).not.toHaveBeenCalled()
+      const store = useChatStore.getState()
+      expect(store.activeSessionIds['worktree-1']).toBe('side-1')
+      expect(store.executionModes).toMatchObject({
+        'session-1': 'yolo',
+        'side-1': 'plan',
+      })
+    }
+  )
+
+  it('keeps the draft and the open session when the session is not created', async () => {
+    const { result, sendMessage } = renderUseMessageSending({
+      inputValue: '/btw why?',
+      createSession: { mutateAsync: vi.fn().mockRejectedValue(new Error('x')) },
+    })
+    await act(() => result.current.handleSubmit(undefined))
+
+    expect(sendMessage.mutate).not.toHaveBeenCalled()
+    expect(useChatStore.getState().inputDrafts['session-1']).toBe('draft')
+    expect(useChatStore.getState().activeSessionIds['worktree-1']).toBe(
+      'session-1'
+    )
+  })
+
+  it('does not create a session for /btw without a question', async () => {
+    const mutateAsync = sideSession()
+    const { result } = renderUseMessageSending({
+      inputValue: '/btw',
+      createSession: { mutateAsync },
+    })
+    await act(() => result.current.handleSubmit(undefined))
+    expect(mutateAsync).not.toHaveBeenCalled()
+  })
+})
+
 describe('useMessageSending Antigravity effort', () => {
   beforeEach(() => {
     vi.clearAllMocks()

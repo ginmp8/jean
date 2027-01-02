@@ -91,16 +91,17 @@ export function DelegatedByRow({ delegator }: { delegator: SessionDelegator }) {
     delegator.origin_session_id
   )
   const name = delegator.origin_name || 'another session'
+  const label = delegator.side_question ? 'Side question to' : 'Started by'
   return (
     <div className="flex justify-center py-1">
       <button
         type="button"
-        aria-label={`Started by ${name}`}
+        aria-label={`${label} ${name}`}
         disabled={!open}
         onClick={() => open?.()}
         className="flex max-w-full items-center gap-1.5 rounded-md px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none"
       >
-        <span className="shrink-0">Started by</span>
+        <span className="shrink-0">{label}</span>
         <FolderGit2 className="size-3.5 shrink-0" aria-hidden />
         <span className="truncate">{name}</span>
       </button>

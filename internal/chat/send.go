@@ -205,6 +205,9 @@ func sendInner(ctx context.Context, rt *core.Runtime, req *backend.SendRequest) 
 		messageForBackend = buildHandoffMessage(rt, sid, wid, req.Message, plan, effectiveBackend, customProfileName)
 	}
 	messageForBackend = withInterruptedTurnNote(plan.previousMetadata, messageForBackend)
+	if plan.resumeID == nil {
+		messageForBackend = withSideQuestionContext(rt, plan.previousMetadata, messageForBackend)
+	}
 
 	writer, err := store.StartRun(rt, store.StartRunArgs{
 		SessionID: sid, WorktreeID: wid, SessionName: sessionName, Order: sessionOrder,
@@ -529,8 +532,9 @@ func finishTurn(rt *core.Runtime, writer *store.RunLogWriter, req *backend.SendR
 	if t.backend == model.BackendCommandcode {
 		waitingForPlan = result.WaitingForPlan
 	}
+	planIsAnswer := false
 	if t.executionMode == "plan" && (waitingForPlan || hasBlockingTool) && store.IsReadOnlyChild(rt, sid) {
-		waitingForPlan, hasBlockingTool = false, hasQuestionTool
+		waitingForPlan, hasBlockingTool, planIsAnswer = false, hasQuestionTool, true
 	}
 
 	assistantID := core.NewUUID()
@@ -542,6 +546,9 @@ func finishTurn(rt *core.Runtime, writer *store.RunLogWriter, req *backend.SendR
 	}
 	if reply.ToolCalls == nil {
 		reply.ToolCalls = []model.ToolCall{}
+	}
+	if planIsAnswer {
+		store.PlanAsAnswer(&reply)
 	}
 	// The run log is written; the reply to the client carries capped outputs.
 	model.CapToolOutputs(reply.ToolCalls)

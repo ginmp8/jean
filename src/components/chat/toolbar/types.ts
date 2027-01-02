@@ -118,6 +118,7 @@ export interface ChatToolbarProps {
   canSteer?: boolean
   onSteer?: () => void
   onQueue?: () => void
+  onSideQuestion?: () => void
   queuedMessageCount?: number
 
   availableMcpServers: McpServerInfo[]

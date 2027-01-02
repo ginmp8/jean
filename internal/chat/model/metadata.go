@@ -141,7 +141,7 @@ func (m *SessionMetadata) UpdatedAt() uint64 {
 // ToUnreadSummary builds the index-sized unread state.
 func (m *SessionMetadata) ToUnreadSummary() SessionUnreadSummary {
 	last := m.lastRun()
-	finished := last != nil && runNeedsLook(last.Status, m.DelegatedBy != nil)
+	finished := last != nil && runNeedsLook(last.Status, m.DelegatedBy.ReportsToOrigin())
 	return SessionUnreadSummary{
 		UpdatedAt:    m.UpdatedAt(),
 		LastOpenedAt: clonePtr(m.LastOpenedAt),
@@ -190,6 +190,7 @@ func (m *SessionMetadata) ToSession() Session {
 		delegatedBy = &SessionDelegatedBy{
 			OriginSessionID:  link.OriginSessionID,
 			OriginWorktreeID: link.OriginWorktreeID,
+			SideQuestion:     link.SideQuestion,
 			Outcome:          clonePtr(link.Outcome),
 		}
 	}

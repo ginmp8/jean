@@ -827,9 +827,19 @@ html:not([data-mod-held]) [data-mod-hint] {
 }
 
 /* Send button while ⌘/Ctrl is held: Mod+Enter sends in the background. */
-.send-background-label {
+.send-background-label,
+.send-side-label {
   display: none;
 }
+/* While ⌘/Ctrl+Shift is held: Mod+Shift+Enter asks a side question. */
+html[data-side-question-held] .send-side-armable .send-label {
+  display: none;
+}
+html[data-side-question-held] .send-side-armable .send-side-label {
+  display: inline-flex;
+  animation: send-background-in 160ms ease-out;
+}
+html[data-side-question-held] .send-side-armable,
 html[data-primary-mod-held] .send-background-armable {
   position: relative;
   overflow: hidden;
@@ -845,6 +855,7 @@ html[data-primary-mod-held] .send-background-armable .send-background-label {
   display: inline-flex;
   animation: send-background-in 160ms ease-out;
 }
+html[data-side-question-held] .send-side-armable::after,
 html[data-primary-mod-held] .send-background-armable::after {
   content: '';
   position: absolute;
@@ -874,10 +885,13 @@ html[data-primary-mod-held] .send-background-armable::after {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html[data-side-question-held] .send-side-armable::after,
+  html[data-side-question-held] .send-side-armable .send-side-label,
   html[data-primary-mod-held] .send-background-armable::after,
   html[data-primary-mod-held] .send-background-armable .send-background-label {
     animation: none;
   }
+  html[data-side-question-held] .send-side-armable::after,
   html[data-primary-mod-held] .send-background-armable::after {
     display: none;
   }

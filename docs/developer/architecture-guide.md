@@ -322,7 +322,8 @@ Jean did not start (`anon`, `manual-*`) have no limit. One OpenCode server runs
 many sessions, so its environment holds the label `opencode-server`, and
 OpenCode 2.x names its session in `_meta["ai.opencode/sessionID"]` of each MCP
 call (`registry.SessionOfOpenCodeTurn`). Calls from an OpenCode subagent or from
-1.x keep the label. In plan mode the OpenCode rules deny every MCP tool. An explicit higher mode is an error
+1.x keep the label. In plan mode the OpenCode rules
+deny every MCP tool except `read_session_messages`. An explicit higher mode is an error
 in `delegate_task`, `send_chat_message` and `set_session_settings`; an
 inherited one steps down to the highest mode the backend supports.
 
@@ -389,6 +390,23 @@ children in other worktrees, `list_sub_session_worktrees` returns the open
 worktrees that hold them and `useRemoteSubSessions` reads those lists. That
 command scans all session metadata, so its query is refetched only on the
 `sub-sessions` cache key, which `Arm`, a session move and a worktree rename emit.
+
+**Side questions (`/btw`).** Mod+Shift+Enter, or `/btw <question>` (also for
+mobile), asks the prompt in a new sub-session and opens it. The main session is
+not touched and can work at the same time. `create_session` with
+`sourceSessionId` copies the settings of that session, sets plan mode, and links
+the child with `side_question`. This link is never armed, so the main session
+gets no update, and stopping it does not stop the child. The answer counts as
+unread and as a push for the user. The context is not a native fork: each new
+backend conversation of the child gets Jean's history of the main session in a
+hidden block (`internal/chat/sidequestion.go`, last 40 runs, at most 60,000
+characters, with the partial output of a live run), and the id to read more with
+`read_session_messages` (tool output needs `detail: "full"`). This works on every backend. With an empty composer,
+Mod+Shift+Enter keeps its keybinding (approve plan in a new session).
+
+**Read-only MCP tools.** A tool in `tools.json` that changes nothing needs
+`annotations.readOnlyHint: true`: Claude blocks all other MCP tools in Plan
+mode. Never set it on a tool that changes data or returns a secret.
 
 **Mode limit.** An MCP caller cannot start a run above its own mode, but a
 session's saved mode can be higher than such a limited run. Turns that Jean

@@ -596,6 +596,7 @@
       "name",
       "nativeSessionId",
       "primarySurface",
+      "sourceSessionId",
       "terminalCommand",
       "terminalCommandArgs",
       "terminalLabel",
