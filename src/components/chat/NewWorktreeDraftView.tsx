@@ -33,6 +33,7 @@ import { RunOnSelect } from '@/components/projects/RunOnSelect'
 import { useInstalledBackends } from '@/hooks/useInstalledBackends'
 import { hasBlockingOpenOverlay } from '@/hooks/useMainWindowEventListeners'
 import { invoke } from '@/lib/transport'
+import { isNativeApp } from '@/lib/environment'
 import { cn } from '@/lib/utils'
 import { parseServerResourceKey } from '@/lib/server-resource'
 import { useServerConnectionSnapshots } from '@/lib/server-connections'
@@ -313,9 +314,11 @@ export function NewWorktreeDraftView({
             <span className="truncate text-sm text-muted-foreground">
               {sourceProject?.name}
             </span>
-            <span className="ml-auto hidden shrink-0 items-center gap-1.5 text-xs text-muted-foreground sm:flex">
-              <Kbd>Esc</Kbd> discard draft
-            </span>
+            {isNativeApp() && (
+              <span className="ml-auto hidden shrink-0 items-center gap-1.5 text-xs text-muted-foreground sm:flex">
+                <Kbd>Esc</Kbd> discard draft
+              </span>
+            )}
           </div>
         )}
         <form

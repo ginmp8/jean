@@ -1565,7 +1565,7 @@ export const ChatInput = memo(function ChatInput({
         rows={1}
         autoFocus={!isMobile}
       />
-      {showHint && !zenMode && (
+      {showHint && !zenMode && isNativeApp() && (
         <span className="absolute top-0 right-0 hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground">
           <Kbd>{focusChatShortcut}</Kbd>
           <span>to focus</span>

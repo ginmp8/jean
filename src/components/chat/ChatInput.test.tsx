@@ -1,7 +1,7 @@
 import { createRef } from 'react'
 import { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@/test/test-utils'
+import { cleanup, fireEvent, render, screen, waitFor } from '@/test/test-utils'
 import { ChatInput } from './ChatInput'
 import { invoke } from '@/lib/transport'
 import { queryClient } from '@/lib/query-client'
@@ -617,7 +617,19 @@ describe('ChatInput attachments', () => {
     expect(textarea).not.toHaveClass('max-h-[30vh]')
   })
 
+  it('shows the focus hint only in the native app', () => {
+    nativeState.value = true
+    renderInput()
+    expect(screen.getByText('to focus')).toBeInTheDocument()
+    cleanup()
+
+    nativeState.value = false
+    renderInput()
+    expect(screen.queryByText('to focus')).not.toBeInTheDocument()
+  })
+
   it('uses a compact textarea height in desktop zen mode', () => {
+    nativeState.value = true
     useUIStore.setState({ zenMode: true })
 
     const textarea = renderInput()

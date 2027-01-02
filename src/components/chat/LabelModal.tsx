@@ -16,6 +16,7 @@ import {
 import { Tag, Check, Pencil, Pin, Trash2 } from '@/components/icons/reicon'
 import { useChatStore } from '@/store/chat-store'
 import type { LabelData } from '@/types/chat'
+import { isNativeApp } from '@/lib/environment'
 import { getLabelTextColor } from '@/lib/label-colors'
 
 const PRESET_LABELS = ['Needs testing']
@@ -501,35 +502,37 @@ export function LabelModal({
           </>
         )}
 
-        <div className="flex gap-3 text-2xs text-muted-foreground px-1">
-          {isEditing ? (
-            <>
-              <span>
-                <Kbd>↵</Kbd>{' '}
-                {editingLabelName
-                  ? 'save'
-                  : mode === 'multi'
-                    ? 'add'
-                    : 'create'}
-              </span>
-              <span>
-                <Kbd>esc</Kbd> back
-              </span>
-            </>
-          ) : (
-            <>
-              <span>
-                <Kbd>↵</Kbd> apply
-              </span>
-              <span>
-                <Kbd>⌫</Kbd> clear
-              </span>
-              <span>
-                <Kbd>↑↓</Kbd> navigate
-              </span>
-            </>
-          )}
-        </div>
+        {isNativeApp() && (
+          <div className="flex gap-3 text-2xs text-muted-foreground px-1">
+            {isEditing ? (
+              <>
+                <span>
+                  <Kbd>↵</Kbd>{' '}
+                  {editingLabelName
+                    ? 'save'
+                    : mode === 'multi'
+                      ? 'add'
+                      : 'create'}
+                </span>
+                <span>
+                  <Kbd>esc</Kbd> back
+                </span>
+              </>
+            ) : (
+              <>
+                <span>
+                  <Kbd>↵</Kbd> apply
+                </span>
+                <span>
+                  <Kbd>⌫</Kbd> clear
+                </span>
+                <span>
+                  <Kbd>↑↓</Kbd> navigate
+                </span>
+              </>
+            )}
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   )
